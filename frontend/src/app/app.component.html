@@ -4,7 +4,17 @@
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-4 0v2M12 12v4"/></svg>
       <span>MiniBank</span>
     </div>
-    <nav class="sidebar-nav">
+
+    <nav class="sidebar-nav" *ngIf="auth.current?.role === 'customer'">
+      <div class="sidebar-section">My Banking</div>
+      <a routerLink="/my-banking" routerLinkActive="active" class="nav-item">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        Dashboard
+      </a>
+    </nav>
+
+    <nav class="sidebar-nav" *ngIf="auth.current?.role === 'employee'">
+      <div class="sidebar-section">Administration</div>
       <a routerLink="/dashboard" routerLinkActive="active" [routerLinkActiveOptions]="{exact:true}" class="nav-item">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
         Overview
@@ -26,10 +36,19 @@
         Transfer
       </a>
     </nav>
-    <div class="sidebar-footer">
-      <span class="status-dot"></span> System Online
+
+    <div class="sidebar-user" *ngIf="auth.current">
+      <div class="user-avatar">{{ auth.current.initials }}</div>
+      <div class="user-info">
+        <div class="user-name">{{ auth.current.name }}</div>
+        <div class="user-role">{{ auth.current.role === 'customer' ? 'Customer' : 'Employee' }}</div>
+      </div>
+      <button type="button" class="logout-btn" (click)="logout()" title="Log out">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      </button>
     </div>
   </aside>
+
   <main class="main-content" [class.full-bleed]="!showShell">
     <router-outlet />
   </main>

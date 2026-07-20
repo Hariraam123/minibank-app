@@ -205,6 +205,7 @@
 }
 
 .btn-signin:hover { opacity: .9; }
+.btn-signin:disabled { opacity: .6; cursor: default; }
 
 .demo-link {
   display: block;

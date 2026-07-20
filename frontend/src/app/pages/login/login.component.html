@@ -57,10 +57,10 @@
 
       <div class="alert alert-error" *ngIf="error">{{ error }}</div>
 
-      <button type="submit" class="btn-signin">Sign In</button>
+      <button type="submit" class="btn-signin" [disabled]="submitting">{{ submitting ? 'Signing in…' : 'Sign In' }}</button>
 
       <button type="button" class="demo-link" (click)="useDemoCredentials()">Use demo credentials</button>
-      <p class="demo-hint">alice.morgan&#64;example.com / password123</p>
+      <p class="demo-hint">{{ demoEmail }} / {{ demoPassword }}</p>
     </form>
   </div>
 </div>
