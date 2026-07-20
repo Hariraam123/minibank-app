@@ -28,10 +28,14 @@ func Connect() (*sql.DB, error) {
 		return nil, fmt.Errorf("failed to create Azure SQL connector: %w", err)
 	}
 
+	// sql.OpenDB is lazy — it doesn't open a connection until first used, so
+	// there's no eager Ping here. That matters for this app's rollout order:
+	// the API server (and its DB-independent /api/healthz) must be able to
+	// start and become ready in AKS before the Azure SQL managed-identity
+	// grant (CREATE USER ... FROM EXTERNAL PROVIDER) has necessarily been
+	// applied. Endpoints that actually query the database will surface their
+	// own connection errors per-request until that grant exists.
 	db := sql.OpenDB(connector)
-	if err := db.Ping(); err != nil {
-		return nil, fmt.Errorf("failed to ping db: %w", err)
-	}
 	db.SetMaxOpenConns(25)
 	db.SetMaxIdleConns(5)
 	return db, nil
