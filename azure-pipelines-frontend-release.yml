@@ -1,0 +1,90 @@
+# Release pipeline for the MiniBank Angular frontend.
+# Deploys the image built by azure-pipelines-frontend-build.yml to the target
+# Azure App Service Web App's site container. Triggered automatically when
+# that build pipeline completes on main (via the `resources.pipelines` link
+# below) — this pipeline has no trigger of its own.
+#
+# --- One-time setup required in Azure DevOps before this pipeline can run ---
+#
+# 1. Service connection: reuse the existing "sc-dev-petcare-cus-01" connection
+#    (Azure Resource Manager, workload identity federation, scoped to
+#    rg-dev-ai-cus-01 — already covers the frontend Web App). No new
+#    connection needed.
+#
+# 2. Variable group "minibank-frontend" (shared with the build pipeline) —
+#    this pipeline uses:
+#      acrLoginServer           - e.g. acrdevpetcarecus01.azurecr.io
+#      webAppName               - target App Service Web App, e.g. app-dev-minibank-cus-01
+#      webAppResourceGroup      - resource group containing the Web App
+#      siteContainerName        - name of the Web App's site container, e.g. minibank-ui
+#      managedIdentityClientId  - client ID of the user-assigned managed identity the
+#                                 Web App uses to pull from ACR (must already have
+#                                 AcrPull on the registry)
+#
+# 3. Create this pipeline in Azure DevOps (Pipelines > New pipeline > this file).
+#    It must be created AFTER the build pipeline exists, and the build
+#    pipeline must be named exactly "minibank-frontend-ui-build" (see
+#    `resources.pipelines.source` below) — rename it there if you used a
+#    different name.
+#
+# 4. Create an Azure DevOps Environment named "minibank-frontend-prod"
+#    (Pipelines > Environments) if you want manual-approval gates on release.
+
+trigger: none
+
+resources:
+  pipelines:
+    - pipeline: frontendBuild
+      source: minibank-frontend-ui-build
+      trigger:
+        branches:
+          include: [main]
+
+pr: none
+
+variables:
+  - group: minibank-frontend
+  - name: imageRepository
+    value: minibank-frontend
+
+stages:
+  - stage: Release
+    displayName: Deploy to Azure App Service Web App
+    jobs:
+      - deployment: DeployWebApp
+        environment: minibank-frontend-prod
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: frontendBuild
+                  artifact: image-info
+
+                - script: |
+                    set -e
+                    tag=$(cat $(Pipeline.Workspace)/frontendBuild/image-info/imageTag.txt)
+                    echo "##vso[task.setvariable variable=imageTag]$tag"
+                    echo "Deploying image tag: $tag"
+                  displayName: Read image tag from build artifact
+
+                - task: AzureCLI@2
+                  displayName: az webapp sitecontainers update
+                  inputs:
+                    azureSubscription: sc-dev-petcare-cus-01
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -e
+                      az webapp sitecontainers update \
+                        --name $(webAppName) \
+                        --resource-group $(webAppResourceGroup) \
+                        --container-name $(siteContainerName) \
+                        --image $(acrLoginServer)/$(imageRepository):$(imageTag) \
+                        --user-assigned-identity $(managedIdentityClientId) \
+                        --target-port 8080
+
+                      az webapp restart \
+                        --name $(webAppName) \
+                        --resource-group $(webAppResourceGroup)
