@@ -34,3 +34,4 @@
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
 
 .main-content { flex: 1; overflow-y: auto; padding: 28px 32px; }
+.main-content.full-bleed { padding: 0; overflow: hidden; }

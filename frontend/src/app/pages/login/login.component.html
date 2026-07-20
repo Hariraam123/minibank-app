@@ -1,0 +1,66 @@
+<div class="login-page">
+  <div class="login-hero">
+    <div class="hero-brand">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-4 0v2M12 12v4"/></svg>
+      <span>MiniBank</span>
+    </div>
+
+    <div class="hero-body">
+      <h1>Secure. Simple.<br>Trusted banking.</h1>
+      <p>Access your accounts, manage transactions, and stay in control of your finances — all in one place.</p>
+
+      <ul class="hero-features">
+        <li>
+          <span class="hero-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+          Bank-grade security
+        </li>
+        <li>
+          <span class="hero-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
+          Real-time updates
+        </li>
+        <li>
+          <span class="hero-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 9l4-4 4 4M9 5v14M19 15l-4 4-4-4M15 19V5"/></svg></span>
+          Instant transfers
+        </li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="login-panel">
+    <form class="login-card" (ngSubmit)="onSubmit()">
+      <div class="card-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-4 0v2M12 12v4"/></svg>
+      </div>
+      <h2>Welcome back</h2>
+      <p class="card-sub">Sign in to your MiniBank account</p>
+
+      <div class="role-tabs">
+        <button type="button" class="role-tab" [class.active]="role === 'customer'" (click)="role = 'customer'">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          Customer
+        </button>
+        <button type="button" class="role-tab" [class.active]="role === 'employee'" (click)="role = 'employee'">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          Employee
+        </button>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="email">Email address</label>
+        <input id="email" name="email" type="email" placeholder="you@example.com" [(ngModel)]="email" autocomplete="username" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="password">Password</label>
+        <input id="password" name="password" type="password" placeholder="••••••••" [(ngModel)]="password" autocomplete="current-password" required>
+      </div>
+
+      <div class="alert alert-error" *ngIf="error">{{ error }}</div>
+
+      <button type="submit" class="btn-signin">Sign In</button>
+
+      <button type="button" class="demo-link" (click)="useDemoCredentials()">Use demo credentials</button>
+      <p class="demo-hint">alice.morgan&#64;example.com / password123</p>
+    </form>
+  </div>
+</div>
