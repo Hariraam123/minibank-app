@@ -23,12 +23,12 @@
 #
 # 3. Create this pipeline in Azure DevOps (Pipelines > New pipeline > this file).
 #    It must be created AFTER the build pipeline exists, and the build
-#    pipeline must be named exactly "minibank-frontend-ui-build" (see
+#    pipeline must be named exactly "minibank-ui-build" (see
 #    `resources.pipelines.source` below) — rename it there if you used a
 #    different name.
 #
-# 4. Create an Azure DevOps Environment named "minibank-frontend-prod"
-#    (Pipelines > Environments) if you want manual-approval gates on release.
+# 4. Uses the Azure DevOps Environment named "dev" (Pipelines > Environments)
+#    — create it first if you want manual-approval gates on release.
 
 trigger: none
 
@@ -57,12 +57,12 @@ stages:
           runOnce:
             deploy:
               steps:
-                - download: frontendBuild
+                - download: minibank-ui-build
                   artifact: image-info
 
                 - script: |
                     set -e
-                    tag=$(cat $(Pipeline.Workspace)/frontendBuild/image-info/imageTag.txt)
+                    tag=$(cat $(Pipeline.Workspace)/minibank-ui-build/image-info/imageTag.txt)
                     echo "##vso[task.setvariable variable=imageTag]$tag"
                     echo "Deploying image tag: $tag"
                   displayName: Read image tag from build artifact
