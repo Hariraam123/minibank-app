@@ -27,8 +27,10 @@
 #    `resources.pipelines.source` below) — rename it there if you used a
 #    different name.
 #
-# 4. Uses the Azure DevOps Environment named "dev" (Pipelines > Environments)
-#    — create it first if you want manual-approval gates on release.
+# 4. Uses the Azure DevOps Environment named "minibank-frontend-dev"
+#    (Pipelines > Environments) — created/owned by this pipeline's author so
+#    pipeline authorization can be granted without needing rights on someone
+#    else's shared environment.
 
 trigger: none
 
@@ -50,7 +52,7 @@ stages:
     displayName: Deploy to Azure App Service Web App
     jobs:
       - deployment: DeployWebApp
-        environment: dev
+        environment: minibank-frontend-dev
         pool:
           vmImage: ubuntu-latest
         strategy:
