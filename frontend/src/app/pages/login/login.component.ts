@@ -6,10 +6,13 @@ import { AuthService } from '../../services/auth.service';
 import { BankService } from '../../services/bank.service';
 import { LogoMarkComponent } from '../../shared/logo-mark.component';
 
-const CUSTOMER_EMAIL = 'alice.morgan@example.com';
-const CUSTOMER_PASSWORD = 'password123';
-const EMPLOYEE_EMAIL = 'admin@minibank.com';
-const EMPLOYEE_PASSWORD = 'admin123';
+// Known seed values (see database/azure-sql/seed.sql) — used only to
+// pre-fill the "use demo credentials" convenience button. Actual
+// verification happens server-side against dbo.users / dbo.employees.
+const DEMO_CUSTOMER_EMAIL = 'alice.morgan@example.com';
+const DEMO_CUSTOMER_PASSWORD = 'password123';
+const DEMO_EMPLOYEE_EMAIL = 'admin@minibank.com';
+const DEMO_EMPLOYEE_PASSWORD = 'admin123';
 
 @Component({
   selector: 'app-login',
@@ -29,8 +32,8 @@ export class LoginComponent {
   error = '';
   submitting = false;
 
-  get demoEmail() { return this.role === 'customer' ? CUSTOMER_EMAIL : EMPLOYEE_EMAIL; }
-  get demoPassword() { return this.role === 'customer' ? CUSTOMER_PASSWORD : EMPLOYEE_PASSWORD; }
+  get demoEmail() { return this.role === 'customer' ? DEMO_CUSTOMER_EMAIL : DEMO_EMPLOYEE_EMAIL; }
+  get demoPassword() { return this.role === 'customer' ? DEMO_CUSTOMER_PASSWORD : DEMO_EMPLOYEE_PASSWORD; }
 
   useDemoCredentials() {
     this.email = this.demoEmail;
@@ -40,37 +43,20 @@ export class LoginComponent {
 
   onSubmit() {
     this.error = '';
-
-    if (this.email !== this.demoEmail || this.password !== this.demoPassword) {
-      this.error = 'Invalid email or password for the selected sign-in type.';
-      return;
-    }
-
-    if (this.role === 'employee') {
-      this.auth.login({ name: 'Admin User', initials: 'AU', role: 'employee', userId: null });
-      this.router.navigate(['/dashboard']);
-      return;
-    }
-
-    // Resolve the real backend user id for the demo customer via the live API,
-    // rather than hardcoding it, so the personal dashboard's data calls (and
-    // the logs behind them) reflect an actual end-to-end lookup.
     this.submitting = true;
-    this.bank.getUsers().subscribe({
-      next: (users) => {
-        const match = users.find(u => u.email.toLowerCase() === CUSTOMER_EMAIL);
+
+    this.bank.login({ email: this.email, password: this.password, role: this.role }).subscribe({
+      next: (result) => {
         this.submitting = false;
-        if (!match) {
-          this.error = 'Demo customer account not found in the API.';
-          return;
-        }
-        const initials = (match.firstName[0] + match.lastName[0]).toUpperCase();
-        this.auth.login({ name: `${match.firstName} ${match.lastName}`, initials, role: 'customer', userId: match.id });
-        this.router.navigate(['/my-banking']);
+        const initials = (result.firstName[0] + result.lastName[0]).toUpperCase();
+        this.auth.login({ name: `${result.firstName} ${result.lastName}`, initials, role: result.role, userId: result.id });
+        this.router.navigate([result.role === 'customer' ? '/my-banking' : '/dashboard']);
       },
-      error: () => {
+      error: (err) => {
         this.submitting = false;
-        this.error = 'Could not reach the API to sign in. Please try again.';
+        this.error = err.status === 401
+          ? 'Invalid email or password for the selected sign-in type.'
+          : 'Could not reach the API to sign in. Please try again.';
       },
     });
   }

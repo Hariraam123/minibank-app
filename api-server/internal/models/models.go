@@ -56,6 +56,23 @@ type UserSummary struct {
 	Accounts        []Account `json:"accounts"`
 }
 
+type Employee struct {
+	ID        int       `json:"id"`
+	FirstName string    `json:"firstName"`
+	LastName  string    `json:"lastName"`
+	Email     string    `json:"email"`
+	Role      string    `json:"role"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+type LoginResult struct {
+	ID        int    `json:"id"`
+	FirstName string `json:"firstName"`
+	LastName  string `json:"lastName"`
+	Email     string `json:"email"`
+	Role      string `json:"role"`
+}
+
 type DashboardSummary struct {
 	TotalCustomers         int     `json:"totalCustomers"`
 	TotalAccounts          int     `json:"totalAccounts"`

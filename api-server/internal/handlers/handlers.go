@@ -17,6 +17,8 @@ func New(db *sql.DB) *Handlers {
 func (h *Handlers) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/healthz", h.HealthCheck)
 
+	mux.HandleFunc("POST /api/auth/login", h.Login)
+
 	mux.HandleFunc("GET /api/users", h.ListUsers)
 	mux.HandleFunc("POST /api/users", h.CreateUser)
 	mux.HandleFunc("GET /api/users/{userId}", h.GetUser)

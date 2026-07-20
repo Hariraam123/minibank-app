@@ -1,34 +1,42 @@
 -- Demo seed data for MiniBank on Azure SQL.
--- Run this once after schema.sql. Guarded as a single unit — if the demo
--- customer (alice.morgan@example.com) already exists, the whole block is
--- skipped, so it's safe to re-run.
+-- Run this once after schema.sql. The customer block is guarded as a unit —
+-- if the demo customer (alice.morgan@example.com) already exists, it's
+-- skipped entirely, so it's safe to re-run.
 --
--- Provides the accounts backing the frontend's login demo credentials:
---   Customer: alice.morgan@example.com / password123
---   (Employee sign-in is a client-side-only check, not backed by a row here.)
+-- Login is now verified server-side (POST /api/auth/login, bcrypt) against
+-- dbo.users / dbo.employees — the demo credentials below are real rows, not
+-- a client-side check:
+--   Customers (all use the same demo password): password123
+--     alice.morgan@example.com, bob.chen@example.com, carol.davis@example.com,
+--     david.kim@example.com, emma.wilson@example.com
+--   Employee: admin@minibank.com / admin123
 
 IF NOT EXISTS (SELECT 1 FROM dbo.users WHERE email = 'alice.morgan@example.com')
 BEGIN
+    -- bcrypt hash of "password123" (cost 10) — same hash reused across the
+    -- demo customers below since they all share the one demo password.
+    DECLARE @demoCustomerHash NVARCHAR(255) = '$2a$10$c9bvFq3gTYLWg4.jEFqnNOZhR8A6wdvn17bqtQd0rtsExDQBBhQMi';
+
     DECLARE @aliceId INT, @bobId INT, @carolId INT, @davidId INT, @emmaId INT;
 
-    INSERT INTO dbo.users (first_name, last_name, email, phone, address)
-    VALUES ('Alice', 'Morgan', 'alice.morgan@example.com', '+1-555-0101', '12 Willow St, Springfield');
+    INSERT INTO dbo.users (first_name, last_name, email, phone, address, password_hash)
+    VALUES ('Alice', 'Morgan', 'alice.morgan@example.com', '+1-555-0101', '12 Willow St, Springfield', @demoCustomerHash);
     SET @aliceId = SCOPE_IDENTITY();
 
-    INSERT INTO dbo.users (first_name, last_name, email, phone, address)
-    VALUES ('Bob', 'Chen', 'bob.chen@example.com', '+1-555-0102', '88 Oak Ave, Springfield');
+    INSERT INTO dbo.users (first_name, last_name, email, phone, address, password_hash)
+    VALUES ('Bob', 'Chen', 'bob.chen@example.com', '+1-555-0102', '88 Oak Ave, Springfield', @demoCustomerHash);
     SET @bobId = SCOPE_IDENTITY();
 
-    INSERT INTO dbo.users (first_name, last_name, email, phone, address)
-    VALUES ('Carol', 'Davis', 'carol.davis@example.com', '+1-555-0103', '5 Pine Rd, Springfield');
+    INSERT INTO dbo.users (first_name, last_name, email, phone, address, password_hash)
+    VALUES ('Carol', 'Davis', 'carol.davis@example.com', '+1-555-0103', '5 Pine Rd, Springfield', @demoCustomerHash);
     SET @carolId = SCOPE_IDENTITY();
 
-    INSERT INTO dbo.users (first_name, last_name, email, phone, address)
-    VALUES ('David', 'Kim', 'david.kim@example.com', '+1-555-0104', '220 Maple Dr, Springfield');
+    INSERT INTO dbo.users (first_name, last_name, email, phone, address, password_hash)
+    VALUES ('David', 'Kim', 'david.kim@example.com', '+1-555-0104', '220 Maple Dr, Springfield', @demoCustomerHash);
     SET @davidId = SCOPE_IDENTITY();
 
-    INSERT INTO dbo.users (first_name, last_name, email, phone, address)
-    VALUES ('Emma', 'Wilson', 'emma.wilson@example.com', '+1-555-0105', '47 Birch Ln, Springfield');
+    INSERT INTO dbo.users (first_name, last_name, email, phone, address, password_hash)
+    VALUES ('Emma', 'Wilson', 'emma.wilson@example.com', '+1-555-0105', '47 Birch Ln, Springfield', @demoCustomerHash);
     SET @emmaId = SCOPE_IDENTITY();
 
     DECLARE @aliceChecking INT, @aliceSavings INT, @bobChecking INT, @bobSavings INT,
@@ -92,4 +100,22 @@ BEGIN
         (@emmaChecking,  'deposit',     3600.00,  3600.00, 'Payroll deposit',            DATEADD(day, -2, SYSUTCDATETIME())),
         (@emmaChecking,  'withdrawal',   124.40,  3475.60, 'Grocery withdrawal',         DATEADD(day, -1, SYSUTCDATETIME()));
 END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM dbo.employees WHERE email = 'admin@minibank.com')
+BEGIN
+    -- bcrypt hash of "admin123" (cost 10).
+    INSERT INTO dbo.employees (first_name, last_name, email, password_hash, role)
+    VALUES ('Admin', 'User', 'admin@minibank.com', '$2a$10$9ouifhWzLpzZCBFLggXyVeeuhwhdW0No4vQQTA7zQsvBxIKGFafi2', 'employee');
+END;
+GO
+
+-- Safety net: if the customer block above already ran once before this
+-- password_hash column/seed update existed, backfill it rather than being
+-- skipped entirely by the top-level guard.
+UPDATE dbo.users SET password_hash = '$2a$10$c9bvFq3gTYLWg4.jEFqnNOZhR8A6wdvn17bqtQd0rtsExDQBBhQMi'
+WHERE email IN (
+    'alice.morgan@example.com', 'bob.chen@example.com', 'carol.davis@example.com',
+    'david.kim@example.com', 'emma.wilson@example.com'
+) AND password_hash IS NULL;
 GO

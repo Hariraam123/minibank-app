@@ -55,6 +55,14 @@ export interface DashboardSummary {
   savingsBalance: number;
 }
 
+export interface LoginResult {
+  id: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  role: 'customer' | 'employee';
+}
+
 export interface TransferResult {
   debitTransaction: Transaction;
   creditTransaction: Transaction;

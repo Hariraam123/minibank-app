@@ -3,13 +3,18 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
   User, Account, Transaction, TransactionWithAccount,
-  UserSummary, DashboardSummary, TransferResult
+  UserSummary, DashboardSummary, TransferResult, LoginResult
 } from '../models/models';
 
 @Injectable({ providedIn: 'root' })
 export class BankService {
   private http = inject(HttpClient);
   private base = '/api';
+
+  // Auth
+  login(data: { email: string; password: string; role: 'customer' | 'employee' }): Observable<LoginResult> {
+    return this.http.post<LoginResult>(`${this.base}/auth/login`, data);
+  }
 
   // Users
   getUsers(): Observable<User[]> { return this.http.get<User[]>(`${this.base}/users`); }

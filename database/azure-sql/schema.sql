@@ -71,3 +71,28 @@ BEGIN
     CREATE INDEX IX_accounts_user_id ON dbo.accounts (user_id);
 END;
 GO
+
+-- Added after dbo.users already existed in some environments, so this is a
+-- guarded ALTER rather than part of the CREATE TABLE above. Nullable: rows
+-- created before login was backend-verified (or via POST /api/users) have
+-- no password and simply can't log in until one is set.
+IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.users') AND name = 'password_hash')
+BEGIN
+    ALTER TABLE dbo.users ADD password_hash NVARCHAR(255) NULL;
+END;
+GO
+
+IF OBJECT_ID(N'dbo.employees', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.employees (
+        id            INT IDENTITY(1,1) PRIMARY KEY,
+        first_name    NVARCHAR(200)  NOT NULL,
+        last_name     NVARCHAR(200)  NOT NULL,
+        email         NVARCHAR(320)  NOT NULL,
+        password_hash NVARCHAR(255)  NOT NULL,
+        role          NVARCHAR(50)   NOT NULL DEFAULT 'employee',
+        created_at    DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT UQ_employees_email UNIQUE (email)
+    );
+END;
+GO
