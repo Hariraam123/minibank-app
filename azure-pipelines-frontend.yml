@@ -1,0 +1,87 @@
+# Build & release pipeline for the MiniBank Angular frontend.
+# Builds the Angular app and deploys the static output to Azure Static Web Apps.
+#
+# --- One-time setup required in Azure DevOps before this pipeline can run ---
+#
+# 1. Variable group "minibank-frontend" (Pipelines > Library > + Variable group):
+#      swaDeploymentToken   - (mark as SECRET) from the Static Web App resource's
+#                             "Manage deployment token" blade, or:
+#                               az staticwebapp secrets list \
+#                                 --name <swa-name> --resource-group <rg> \
+#                                 --query "properties.apiKey" -o tsv
+#
+# 2. Create an Azure DevOps Environment named "minibank-frontend-prod"
+#    (Pipelines > Environments) if you want manual-approval gates on release.
+#
+# --- One-time manual step (not run by this pipeline) ---
+# The frontend calls the backend via relative "/api/*" URLs (see
+# frontend/src/app/services/bank.service.ts). To have those calls proxy
+# through to APIM same-origin (no CORS needed), link APIM as this Static
+# Web App's backend once:
+#
+#   az staticwebapp backends link \
+#     --name <swa-name> --resource-group <rg> \
+#     --backend-resource-id <apim-resource-id> --backend-region <region>
+#
+# This requires the Static Web App to be on the Standard plan.
+
+trigger:
+  branches:
+    include: [main]
+  paths:
+    include: [frontend/*]
+
+pr: none
+
+variables:
+  - group: minibank-frontend
+  - name: appLocation
+    value: frontend
+  - name: outputLocation
+    value: dist/public
+
+stages:
+  - stage: Build
+    displayName: Build Angular app
+    jobs:
+      - job: Build
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: "20.x"
+
+          - script: |
+              set -e
+              npm ci
+              NG_CLI_ANALYTICS=false npm run build -- --configuration production
+            workingDirectory: $(appLocation)
+            displayName: npm ci && ng build
+
+          - publish: $(System.DefaultWorkingDirectory)/$(appLocation)/$(outputLocation)
+            artifact: swa-app
+
+  - stage: Release
+    displayName: Deploy to Azure Static Web Apps
+    dependsOn: Build
+    condition: succeeded()
+    jobs:
+      - deployment: DeploySWA
+        environment: minibank-frontend-prod
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: swa-app
+
+                - script: |
+                    set -e
+                    npx --yes @azure/static-web-apps-cli deploy \
+                      "$(Pipeline.Workspace)/swa-app" \
+                      --deployment-token "$(swaDeploymentToken)" \
+                      --env production
+                  displayName: swa deploy

@@ -1,0 +1,509 @@
+openapi: 3.0.3
+info:
+  title: MiniBank API
+  description: REST API for the MiniBank three-tier banking demo.
+  version: "1.0.0"
+servers:
+  - url: /api
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      summary: Health check
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  /users:
+    get:
+      operationId: listUsers
+      summary: List all users
+      responses:
+        "200":
+          description: List of users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+    post:
+      operationId: createUser
+      summary: Create a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequest"
+      responses:
+        "201":
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /users/{userId}:
+    get:
+      operationId: getUser
+      summary: Get a user by ID
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /users/{userId}/accounts:
+    get:
+      operationId: getUserAccounts
+      summary: List a user's accounts
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: List of accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Account"
+
+  /users/{userId}/summary:
+    get:
+      operationId: getUserSummary
+      summary: Get a user's financial summary
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: User summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSummary"
+
+  /accounts:
+    get:
+      operationId: listAccounts
+      summary: List all accounts
+      responses:
+        "200":
+          description: List of accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Account"
+    post:
+      operationId: createAccount
+      summary: Open a new account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccountRequest"
+      responses:
+        "201":
+          description: Account created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /accounts/{accountId}:
+    get:
+      operationId: getAccount
+      summary: Get an account by ID
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      responses:
+        "200":
+          description: Account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /accounts/{accountId}/transactions:
+    get:
+      operationId: getAccountTransactions
+      summary: List an account's transactions
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      responses:
+        "200":
+          description: List of transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Transaction"
+
+  /transactions:
+    get:
+      operationId: listTransactions
+      summary: Global transaction ledger
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: List of transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Transaction"
+
+  /transactions/deposit:
+    post:
+      operationId: deposit
+      summary: Deposit funds into an account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DepositWithdrawRequest"
+      responses:
+        "201":
+          description: Deposit transaction
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transaction"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /transactions/withdraw:
+    post:
+      operationId: withdraw
+      summary: Withdraw funds from an account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DepositWithdrawRequest"
+      responses:
+        "201":
+          description: Withdrawal transaction
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transaction"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /transactions/transfer:
+    post:
+      operationId: transfer
+      summary: Transfer funds between two accounts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransferRequest"
+      responses:
+        "201":
+          description: Debit and credit transactions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      summary: Bank-wide summary stats
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /dashboard/recent-activity:
+    get:
+      operationId: getRecentActivity
+      summary: Recent transaction activity across all accounts
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+      responses:
+        "200":
+          description: Recent activity
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TransactionWithAccount"
+
+components:
+  parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: integer
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      schema:
+        type: integer
+
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        address:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateUserRequest:
+      type: object
+      required: [firstName, lastName, email]
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        address:
+          type: string
+
+    Account:
+      type: object
+      properties:
+        id:
+          type: integer
+        userId:
+          type: integer
+        accountNumber:
+          type: string
+        accountType:
+          type: string
+          enum: [checking, savings]
+        balance:
+          type: number
+          format: double
+        status:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateAccountRequest:
+      type: object
+      required: [userId, accountType]
+      properties:
+        userId:
+          type: integer
+        accountType:
+          type: string
+          enum: [checking, savings]
+        initialDeposit:
+          type: number
+          format: double
+
+    Transaction:
+      type: object
+      properties:
+        id:
+          type: integer
+        accountId:
+          type: integer
+        relatedAccountId:
+          type: integer
+          nullable: true
+        type:
+          type: string
+          enum: [deposit, withdrawal, transfer_in, transfer_out]
+        amount:
+          type: number
+          format: double
+        balanceAfter:
+          type: number
+          format: double
+        description:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    TransactionWithAccount:
+      allOf:
+        - $ref: "#/components/schemas/Transaction"
+        - type: object
+          properties:
+            accountNumber:
+              type: string
+            accountType:
+              type: string
+            userName:
+              type: string
+
+    DepositWithdrawRequest:
+      type: object
+      required: [accountId, amount, description]
+      properties:
+        accountId:
+          type: integer
+        amount:
+          type: number
+          format: double
+        description:
+          type: string
+
+    TransferRequest:
+      type: object
+      required: [fromAccountId, toAccountId, amount, description]
+      properties:
+        fromAccountId:
+          type: integer
+        toAccountId:
+          type: integer
+        amount:
+          type: number
+          format: double
+        description:
+          type: string
+
+    TransferResult:
+      type: object
+      properties:
+        debitTransaction:
+          $ref: "#/components/schemas/Transaction"
+        creditTransaction:
+          $ref: "#/components/schemas/Transaction"
+
+    UserSummary:
+      type: object
+      properties:
+        userId:
+          type: integer
+        totalBalance:
+          type: number
+          format: double
+        accountCount:
+          type: integer
+        totalDeposits:
+          type: number
+          format: double
+        totalWithdrawals:
+          type: number
+          format: double
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Account"
+
+    DashboardSummary:
+      type: object
+      properties:
+        totalCustomers:
+          type: integer
+        totalAccounts:
+          type: integer
+        totalDepositsToday:
+          type: number
+          format: double
+        totalWithdrawalsToday:
+          type: number
+          format: double
+        totalTransactionsToday:
+          type: integer
+        totalBalance:
+          type: number
+          format: double
+        checkingBalance:
+          type: number
+          format: double
+        savingsBalance:
+          type: number
+          format: double

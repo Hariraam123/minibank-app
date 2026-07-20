@@ -1,0 +1,54 @@
+<div style="margin-bottom:16px">
+  <a routerLink="/accounts" style="color:var(--muted);font-size:13px">← Accounts</a>
+</div>
+
+<div *ngIf="loading" class="spinner"><div class="spinner-ring"></div></div>
+
+<ng-container *ngIf="!loading && account">
+  <div class="page-header">
+    <div>
+      <div class="page-title" style="font-family:monospace;font-size:18px">{{ account.accountNumber }}</div>
+      <div class="page-sub">{{ account.accountType === 'checking' ? 'Checking' : 'Savings' }} account &nbsp;·&nbsp; <span [class]="statusClass(account.status)">{{ account.status }}</span></div>
+    </div>
+    <div style="display:flex;gap:8px">
+      <a routerLink="/transfer" class="btn btn-secondary">Transfer</a>
+      <a routerLink="/transfer" class="btn btn-primary">Deposit</a>
+    </div>
+  </div>
+
+  <div class="stat-grid" style="margin-bottom:24px">
+    <div class="stat-card">
+      <div class="stat-label">Current Balance</div>
+      <div class="stat-value">{{ fmt(account.balance) }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Total Transactions</div>
+      <div class="stat-value">{{ transactions.length }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Account Type</div>
+      <div class="stat-value" style="font-size:18px;text-transform:capitalize">{{ account.accountType }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Opened</div>
+      <div style="font-size:15px;font-weight:600;margin-top:6px">{{ date(account.createdAt) }}</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="font-size:13px;font-weight:600;margin-bottom:16px">Transaction History</div>
+    <div *ngIf="transactions.length === 0" class="empty-state"><p>No transactions yet.</p></div>
+    <table *ngIf="transactions.length > 0">
+      <thead><tr><th>Description</th><th>Type</th><th style="text-align:right">Amount</th><th style="text-align:right">Balance After</th><th>Date</th></tr></thead>
+      <tbody>
+        <tr *ngFor="let t of transactions">
+          <td style="font-weight:500">{{ t.description }}</td>
+          <td><span [class]="typeClass(t.type)">{{ txLabel(t.type) }}</span></td>
+          <td style="text-align:right"><span [class]="txClass(t.type)">{{ txSign(t.type) }}{{ fmt(t.amount) }}</span></td>
+          <td style="text-align:right;color:var(--muted)">{{ fmt(t.balanceAfter) }}</td>
+          <td style="color:var(--muted);font-size:12px">{{ date(t.createdAt) }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</ng-container>

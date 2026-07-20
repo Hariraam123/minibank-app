@@ -1,0 +1,5 @@
+MiniBank API deployed as {{ include "minibank-api.fullname" . }} in namespace {{ .Release.Namespace }}.
+
+Check status:
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "minibank-api.fullname" . }}
+  kubectl -n {{ .Release.Namespace }} get svc {{ include "minibank-api.fullname" . }}

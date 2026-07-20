@@ -1,0 +1,53 @@
+<div style="margin-bottom:16px">
+  <a routerLink="/customers" style="color:var(--muted);font-size:13px">← Customers</a>
+</div>
+
+<div *ngIf="loading" class="spinner"><div class="spinner-ring"></div></div>
+
+<ng-container *ngIf="!loading && user && summary">
+  <div class="page-header">
+    <div>
+      <div class="page-title">{{ user.firstName }} {{ user.lastName }}</div>
+      <div class="page-sub">{{ user.email }} &nbsp;·&nbsp; {{ user.phone }}</div>
+    </div>
+    <a routerLink="/transfer" class="btn btn-primary">New Transfer</a>
+  </div>
+
+  <div class="stat-grid" style="margin-bottom:24px">
+    <div class="stat-card">
+      <div class="stat-label">Total Balance</div>
+      <div class="stat-value">{{ fmt(summary.totalBalance) }}</div>
+      <div class="stat-sub">{{ summary.accountCount }} account(s)</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Total Deposits</div>
+      <div class="stat-value amount-pos">{{ fmt(summary.totalDeposits) }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Total Withdrawals</div>
+      <div class="stat-value amount-neg">{{ fmt(summary.totalWithdrawals) }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Address</div>
+      <div style="font-size:13px;color:var(--muted);margin-top:6px;line-height:1.6">{{ user.address }}</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="font-size:13px;font-weight:600;margin-bottom:16px">Accounts</div>
+    <div *ngIf="summary.accounts.length === 0" class="empty-state"><p>No accounts opened yet.</p></div>
+    <table *ngIf="summary.accounts.length > 0">
+      <thead><tr><th>Account No.</th><th>Type</th><th>Status</th><th style="text-align:right">Balance</th><th>Opened</th><th></th></tr></thead>
+      <tbody>
+        <tr *ngFor="let a of summary.accounts">
+          <td style="font-family:monospace;font-size:12px">{{ a.accountNumber }}</td>
+          <td>{{ typeLabel(a.accountType) }}</td>
+          <td><span [class]="statusClass(a.status)">{{ a.status }}</span></td>
+          <td style="text-align:right;font-weight:600">{{ fmt(a.balance) }}</td>
+          <td style="color:var(--muted);font-size:12px">{{ date(a.createdAt) }}</td>
+          <td><a [routerLink]="['/accounts', a.id]" class="btn btn-secondary btn-sm">View</a></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</ng-container>

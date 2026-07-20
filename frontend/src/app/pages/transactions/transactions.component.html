@@ -1,0 +1,35 @@
+<div class="page-header">
+  <div>
+    <div class="page-title">Transactions</div>
+    <div class="page-sub">Global ledger — all accounts</div>
+  </div>
+</div>
+
+<div class="card">
+  <div *ngIf="loading" class="spinner"><div class="spinner-ring"></div></div>
+  <div *ngIf="!loading && transactions.length === 0" class="empty-state"><p>No transactions found.</p></div>
+  <table *ngIf="!loading && transactions.length > 0">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Description</th>
+        <th>Type</th>
+        <th>Account</th>
+        <th style="text-align:right">Amount</th>
+        <th style="text-align:right">Balance After</th>
+        <th>Date</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr *ngFor="let t of transactions">
+        <td style="color:var(--muted);font-size:12px">#{{ t.id }}</td>
+        <td style="font-weight:500">{{ t.description }}</td>
+        <td><span [class]="typeClass(t.type)">{{ txLabel(t.type) }}</span></td>
+        <td style="font-family:monospace;font-size:12px;color:var(--muted)">#{{ t.accountId }}</td>
+        <td style="text-align:right"><span [class]="txClass(t.type)">{{ txSign(t.type) }}{{ fmt(t.amount) }}</span></td>
+        <td style="text-align:right;color:var(--muted)">{{ fmt(t.balanceAfter) }}</td>
+        <td style="color:var(--muted);font-size:12px">{{ date(t.createdAt) }}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>

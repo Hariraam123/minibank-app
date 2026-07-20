@@ -1,0 +1,146 @@
+# Build & release pipeline for the MiniBank Go API.
+#
+# Build stage:   go vet/build, then builds & pushes the container image
+#                to ACR using `az acr build` (no local Docker daemon needed).
+# Release stage: deploys the image to AKS via Helm, then (re)publishes the
+#                API surface into Azure API Management from openapi/minibank-api.yaml.
+#
+# --- One-time setup required in Azure DevOps before this pipeline can run ---
+#
+# 1. Service connection (Project Settings > Service connections > New):
+#      Name: minibank-azure-connection
+#      Type: Azure Resource Manager, scoped to the subscription/resource group
+#            that holds your AKS cluster, ACR, and APIM instance.
+#
+# 2. Variable group "minibank-backend" (Pipelines > Library > + Variable group):
+#      acrName             - ACR name, e.g. myregistry
+#      acrLoginServer      - e.g. myregistry.azurecr.io
+#      aksResourceGroup    - resource group containing the AKS cluster
+#      aksClusterName      - AKS cluster name
+#      k8sNamespace        - target namespace, e.g. minibank
+#      apimResourceGroup   - resource group containing the APIM instance
+#      apimServiceName     - APIM instance name
+#      apiBackendUrl       - HTTP(S) URL APIM should forward /api requests to
+#                            (an ingress hostname reachable from APIM, or an
+#                            internal LB address if APIM is VNet-injected)
+#      databaseUrl         - (mark as SECRET) DB connection string for the pod
+#
+# 3. Create an Azure DevOps Environment named "minibank-backend-prod"
+#    (Pipelines > Environments) if you want manual-approval gates on release.
+#
+# --- IMPORTANT CAVEAT ---
+# The Go API currently talks to PostgreSQL via lib/pq (see api-server/internal/db).
+# If the data layer has not yet been migrated to a SQL Server driver + T-SQL for
+# Azure SQL Database, this pipeline will deploy successfully but the pod will
+# fail at runtime on every DB call. That migration is a separate, code-level task.
+
+trigger:
+  branches:
+    include: [main]
+  paths:
+    include: [api-server/*, deploy/helm/minibank-api/*]
+
+pr: none
+
+variables:
+  - group: minibank-backend
+  - name: imageRepository
+    value: minibank-api
+  - name: dockerfilePath
+    value: api-server/Dockerfile
+  - name: buildContext
+    value: api-server
+  - name: imageTag
+    value: $(Build.BuildId)
+  - name: helmChartPath
+    value: deploy/helm/minibank-api
+  - name: openApiSpecPath
+    value: api-server/openapi/minibank-api.yaml
+
+stages:
+  - stage: Build
+    displayName: Build and push image
+    jobs:
+      - job: BuildPush
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: GoTool@0
+            inputs:
+              version: "1.25"
+
+          - script: |
+              set -e
+              go vet ./...
+              go build ./...
+            workingDirectory: $(buildContext)
+            displayName: go vet && go build
+
+          - task: AzureCLI@2
+            displayName: az acr build
+            inputs:
+              azureSubscription: minibank-azure-connection
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -e
+                az acr build \
+                  --registry $(acrName) \
+                  --image $(imageRepository):$(imageTag) \
+                  --image $(imageRepository):latest \
+                  --file $(dockerfilePath) \
+                  $(buildContext)
+
+  - stage: Release
+    displayName: Deploy to AKS and publish to APIM
+    dependsOn: Build
+    condition: succeeded()
+    jobs:
+      - deployment: DeployAKS
+        environment: minibank-backend-prod
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                - task: AzureCLI@2
+                  displayName: helm upgrade --install
+                  inputs:
+                    azureSubscription: minibank-azure-connection
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -e
+                      az aks get-credentials \
+                        --resource-group $(aksResourceGroup) \
+                        --name $(aksClusterName) \
+                        --overwrite-existing
+
+                      helm upgrade --install minibank-api $(helmChartPath) \
+                        --namespace $(k8sNamespace) --create-namespace \
+                        --set image.repository=$(acrLoginServer)/$(imageRepository) \
+                        --set image.tag=$(imageTag) \
+                        --set-string secrets.databaseUrl="$(databaseUrl)" \
+                        --wait --timeout 5m
+
+                - task: AzureCLI@2
+                  displayName: Publish API to APIM
+                  inputs:
+                    azureSubscription: minibank-azure-connection
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -e
+                      az apim api import \
+                        --resource-group $(apimResourceGroup) \
+                        --service-name $(apimServiceName) \
+                        --path api \
+                        --api-id minibank-api \
+                        --display-name "MiniBank API" \
+                        --specification-format OpenApi \
+                        --specification-path $(openApiSpecPath) \
+                        --service-url $(apiBackendUrl) \
+                        --subscription-required true

@@ -1,0 +1,70 @@
+<div class="page-header">
+  <div>
+    <div class="page-title">Customers</div>
+    <div class="page-sub">{{ users.length }} registered customers</div>
+  </div>
+  <button class="btn btn-primary" (click)="showForm=!showForm">+ New Customer</button>
+</div>
+
+<div *ngIf="showForm" class="card" style="margin-bottom:20px">
+  <div style="font-size:13px;font-weight:600;margin-bottom:16px">New Customer</div>
+  <div *ngIf="error" class="alert alert-error">{{ error }}</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+    <div class="form-group">
+      <label class="form-label">First Name</label>
+      <input [(ngModel)]="form.firstName" placeholder="Alice" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Last Name</label>
+      <input [(ngModel)]="form.lastName" placeholder="Morgan" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Email</label>
+      <input [(ngModel)]="form.email" type="email" placeholder="alice@example.com" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">Phone</label>
+      <input [(ngModel)]="form.phone" placeholder="+1-555-0100" />
+    </div>
+    <div class="form-group" style="grid-column:1/-1">
+      <label class="form-label">Address</label>
+      <input [(ngModel)]="form.address" placeholder="123 Main St, City, ST 00000" />
+    </div>
+  </div>
+  <div style="display:flex;gap:8px;margin-top:4px">
+    <button class="btn btn-primary" (click)="save()" [disabled]="saving">{{ saving ? 'Saving...' : 'Create Customer' }}</button>
+    <button class="btn btn-secondary" (click)="showForm=false;error=''">Cancel</button>
+  </div>
+</div>
+
+<div class="card">
+  <div style="margin-bottom:16px" class="search-box">
+    <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <input [(ngModel)]="query" (ngModelChange)="filter()" placeholder="Search customers..." />
+  </div>
+
+  <div *ngIf="loading" class="spinner"><div class="spinner-ring"></div></div>
+
+  <div *ngIf="!loading && filtered.length === 0" class="empty-state"><p>No customers found.</p></div>
+
+  <table *ngIf="!loading && filtered.length > 0">
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Phone</th>
+        <th>Joined</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr *ngFor="let u of filtered">
+        <td style="font-weight:500">{{ u.firstName }} {{ u.lastName }}</td>
+        <td style="color:var(--muted)">{{ u.email }}</td>
+        <td style="color:var(--muted)">{{ u.phone }}</td>
+        <td style="color:var(--muted);font-size:12px">{{ date(u.createdAt) }}</td>
+        <td><a [routerLink]="['/customers', u.id]" class="btn btn-secondary btn-sm">View</a></td>
+      </tr>
+    </tbody>
+  </table>
+</div>

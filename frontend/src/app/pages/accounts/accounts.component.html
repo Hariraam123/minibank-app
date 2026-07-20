@@ -1,0 +1,61 @@
+<div class="page-header">
+  <div>
+    <div class="page-title">Accounts</div>
+    <div class="page-sub">{{ all.length }} total accounts</div>
+  </div>
+  <button class="btn btn-primary" (click)="showForm=!showForm">+ Open Account</button>
+</div>
+
+<div *ngIf="showForm" class="card" style="margin-bottom:20px">
+  <div style="font-size:13px;font-weight:600;margin-bottom:16px">Open New Account</div>
+  <div *ngIf="error" class="alert alert-error">{{ error }}</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+    <div class="form-group">
+      <label class="form-label">Customer</label>
+      <select [(ngModel)]="form.userId">
+        <option value="">Select customer</option>
+        <option *ngFor="let u of users" [value]="u.id">{{ u.firstName }} {{ u.lastName }}</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Account Type</label>
+      <select [(ngModel)]="form.accountType">
+        <option value="checking">Checking</option>
+        <option value="savings">Savings</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Initial Deposit ($)</label>
+      <input [(ngModel)]="form.initialDeposit" type="number" min="0" placeholder="0.00" />
+    </div>
+  </div>
+  <div style="display:flex;gap:8px">
+    <button class="btn btn-primary" (click)="save()" [disabled]="saving">{{ saving ? 'Opening...' : 'Open Account' }}</button>
+    <button class="btn btn-secondary" (click)="showForm=false;error=''">Cancel</button>
+  </div>
+</div>
+
+<div class="tabs">
+  <button [class]="'tab'+(filter==='all'?' active':'')" (click)="setFilter('all')">All</button>
+  <button [class]="'tab'+(filter==='checking'?' active':'')" (click)="setFilter('checking')">Checking</button>
+  <button [class]="'tab'+(filter==='savings'?' active':'')" (click)="setFilter('savings')">Savings</button>
+</div>
+
+<div class="card">
+  <div *ngIf="loading" class="spinner"><div class="spinner-ring"></div></div>
+  <div *ngIf="!loading && filtered.length === 0" class="empty-state"><p>No accounts found.</p></div>
+  <table *ngIf="!loading && filtered.length > 0">
+    <thead><tr><th>Account No.</th><th>Customer</th><th>Type</th><th>Status</th><th style="text-align:right">Balance</th><th>Opened</th><th></th></tr></thead>
+    <tbody>
+      <tr *ngFor="let a of filtered">
+        <td style="font-family:monospace;font-size:12px">{{ a.accountNumber }}</td>
+        <td style="font-weight:500">{{ userName(a.userId) }}</td>
+        <td>{{ a.accountType === 'checking' ? 'Checking' : 'Savings' }}</td>
+        <td><span [class]="statusClass(a.status)">{{ a.status }}</span></td>
+        <td style="text-align:right;font-weight:600">{{ fmt(a.balance) }}</td>
+        <td style="color:var(--muted);font-size:12px">{{ date(a.createdAt) }}</td>
+        <td><a [routerLink]="['/accounts', a.id]" class="btn btn-secondary btn-sm">View</a></td>
+      </tr>
+    </tbody>
+  </table>
+</div>

@@ -1,0 +1,88 @@
+<div class="page-header">
+  <div>
+    <div class="page-title">Transfer</div>
+    <div class="page-sub">Move funds between accounts</div>
+  </div>
+</div>
+
+<div style="max-width:560px">
+  <div class="tabs">
+    <button [class]="'tab'+(tab==='transfer'?' active':'')" (click)="setTab('transfer')">Transfer</button>
+    <button [class]="'tab'+(tab==='deposit'?' active':'')"  (click)="setTab('deposit')">Deposit</button>
+    <button [class]="'tab'+(tab==='withdraw'?' active':'')" (click)="setTab('withdraw')">Withdraw</button>
+  </div>
+
+  <div *ngIf="loading" class="spinner"><div class="spinner-ring"></div></div>
+
+  <div *ngIf="!loading" class="card">
+    <div *ngIf="success" class="alert alert-success">{{ success }}</div>
+    <div *ngIf="error"   class="alert alert-error">{{ error }}</div>
+
+    <!-- TRANSFER -->
+    <ng-container *ngIf="tab === 'transfer'">
+      <div class="form-group">
+        <label class="form-label">From Account</label>
+        <select [(ngModel)]="transfer.fromAccountId">
+          <option value="">Select source account</option>
+          <option *ngFor="let a of activeAccounts()" [value]="a.id">{{ label(a) }}</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">To Account</label>
+        <select [(ngModel)]="transfer.toAccountId">
+          <option value="">Select destination account</option>
+          <option *ngFor="let a of activeAccounts()" [value]="a.id">{{ label(a) }}</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Amount ($)</label>
+        <input [(ngModel)]="transfer.amount" type="number" min="0.01" step="0.01" placeholder="0.00" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Description</label>
+        <input [(ngModel)]="transfer.description" placeholder="e.g. Savings transfer" />
+      </div>
+      <button class="btn btn-primary" style="width:100%" (click)="doTransfer()" [disabled]="saving">{{ saving ? 'Processing...' : 'Transfer Funds' }}</button>
+    </ng-container>
+
+    <!-- DEPOSIT -->
+    <ng-container *ngIf="tab === 'deposit'">
+      <div class="form-group">
+        <label class="form-label">Account</label>
+        <select [(ngModel)]="deposit.accountId">
+          <option value="">Select account</option>
+          <option *ngFor="let a of activeAccounts()" [value]="a.id">{{ label(a) }}</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Amount ($)</label>
+        <input [(ngModel)]="deposit.amount" type="number" min="0.01" step="0.01" placeholder="0.00" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Description</label>
+        <input [(ngModel)]="deposit.description" placeholder="e.g. Payroll deposit" />
+      </div>
+      <button class="btn btn-primary" style="width:100%;background:var(--green)" (click)="doDeposit()" [disabled]="saving">{{ saving ? 'Processing...' : 'Deposit Funds' }}</button>
+    </ng-container>
+
+    <!-- WITHDRAW -->
+    <ng-container *ngIf="tab === 'withdraw'">
+      <div class="form-group">
+        <label class="form-label">Account</label>
+        <select [(ngModel)]="withdraw.accountId">
+          <option value="">Select account</option>
+          <option *ngFor="let a of activeAccounts()" [value]="a.id">{{ label(a) }}</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Amount ($)</label>
+        <input [(ngModel)]="withdraw.amount" type="number" min="0.01" step="0.01" placeholder="0.00" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Description</label>
+        <input [(ngModel)]="withdraw.description" placeholder="e.g. ATM withdrawal" />
+      </div>
+      <button class="btn btn-primary" style="width:100%;background:var(--red)" (click)="doWithdraw()" [disabled]="saving">{{ saving ? 'Processing...' : 'Withdraw Funds' }}</button>
+    </ng-container>
+  </div>
+</div>

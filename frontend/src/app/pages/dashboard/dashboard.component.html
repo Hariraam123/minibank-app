@@ -1,0 +1,61 @@
+<div *ngIf="loading" class="spinner"><div class="spinner-ring"></div></div>
+
+<ng-container *ngIf="!loading && summary">
+  <div class="page-header">
+    <div>
+      <div class="page-title">Overview</div>
+      <div class="page-sub">Bank-wide financial summary</div>
+    </div>
+    <a routerLink="/transfer" class="btn btn-primary">New Transfer</a>
+  </div>
+
+  <div class="stat-grid">
+    <div class="stat-card">
+      <div class="stat-label">Total Balance</div>
+      <div class="stat-value">{{ fmt(summary.totalBalance) }}</div>
+      <div class="stat-sub">CHK: {{ fmt(summary.checkingBalance) }} &nbsp; SAV: {{ fmt(summary.savingsBalance) }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Total Customers</div>
+      <div class="stat-value">{{ summary.totalCustomers }}</div>
+      <div class="stat-sub">{{ summary.totalAccounts }} active accounts</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Deposits Today</div>
+      <div class="stat-value amount-pos">{{ fmt(summary.totalDepositsToday) }}</div>
+      <div class="stat-sub">{{ summary.totalTransactionsToday }} total transactions</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Withdrawals Today</div>
+      <div class="stat-value amount-neg">{{ fmt(summary.totalWithdrawalsToday) }}</div>
+      <div class="stat-sub">Daily outward volume</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:16px;">Recent Activity</div>
+    <div *ngIf="activity.length === 0" class="empty-state"><p>No transactions yet.</p></div>
+    <table *ngIf="activity.length > 0">
+      <thead>
+        <tr>
+          <th>Description</th>
+          <th>Customer</th>
+          <th>Account</th>
+          <th>Type</th>
+          <th style="text-align:right">Amount</th>
+          <th>Date</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let t of activity">
+          <td style="font-weight:500">{{ t.description }}</td>
+          <td><a [routerLink]="['/customers', t.accountId]" style="color:var(--blue)">{{ t.userName }}</a></td>
+          <td style="font-family:monospace;font-size:12px;color:var(--muted)">{{ t.accountNumber }}</td>
+          <td><span [class]="typeClass(t.type)">{{ txLabel(t.type) }}</span></td>
+          <td style="text-align:right"><span [class]="txClass(t.type)">{{ txSign(t.type) }}{{ fmt(t.amount) }}</span></td>
+          <td style="color:var(--muted);font-size:12px">{{ date(t.createdAt) }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</ng-container>
