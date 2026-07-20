@@ -34,8 +34,8 @@ trigger: none
 
 resources:
   pipelines:
-    - pipeline: frontendBuild
-      source: minibank-frontend-ui-build
+    - pipeline: minibank-ui-build
+      source: minibank-ui-build
       trigger:
         branches:
           include: [main]
@@ -50,7 +50,7 @@ stages:
     displayName: Deploy to Azure App Service Web App
     jobs:
       - deployment: DeployWebApp
-        environment: minibank-frontend-prod
+        environment: dev
         pool:
           vmImage: ubuntu-latest
         strategy:
