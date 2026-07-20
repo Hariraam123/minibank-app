@@ -34,15 +34,7 @@ trigger:
 pr: none
 
 variables:
-  - group: minibank-frontend
-  - name: imageRepository
-    value: minibank-frontend
-  - name: dockerfilePath
-    value: frontend/Dockerfile
-  - name: buildContext
-    value: frontend
-  - name: imageTag
-    value: $(Build.BuildId)
+  - group: dev-minibank
 
 stages:
   - stage: Build
