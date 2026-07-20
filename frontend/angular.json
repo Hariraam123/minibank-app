@@ -21,13 +21,7 @@
             "browser": "src/main.ts",
             "polyfills": ["zone.js"],
             "tsConfig": "tsconfig.app.json",
-            "assets": [
-              {
-                "glob": "staticwebapp.config.json",
-                "input": "src",
-                "output": "."
-              }
-            ],
+            "assets": [],
             "styles": ["src/styles.css"],
             "scripts": []
           },

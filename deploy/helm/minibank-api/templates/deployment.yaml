@@ -15,11 +15,13 @@ spec:
     metadata:
       labels:
         {{- include "minibank-api.selectorLabels" . | nindent 8 }}
+        azure.workload.identity/use: "true"
       {{- with .Values.podAnnotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
     spec:
+      serviceAccountName: {{ include "minibank-api.serviceAccountName" . }}
       containers:
         - name: minibank-api
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
@@ -32,11 +34,10 @@ spec:
             - configMapRef:
                 name: {{ include "minibank-api.fullname" . }}
           env:
-            - name: DATABASE_URL
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "minibank-api.secretName" . }}
-                  key: DATABASE_URL
+            - name: SQL_SERVER_FQDN
+              value: {{ required "sql.serverFqdn is required" .Values.sql.serverFqdn | quote }}
+            - name: SQL_DATABASE_NAME
+              value: {{ required "sql.databaseName is required" .Values.sql.databaseName | quote }}
           livenessProbe:
             httpGet:
               path: {{ .Values.livenessProbe.path }}

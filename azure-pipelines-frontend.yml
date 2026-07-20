@@ -1,29 +1,46 @@
 # Build & release pipeline for the MiniBank Angular frontend.
-# Builds the Angular app and deploys the static output to Azure Static Web Apps.
+#
+# Build stage:   builds the Angular app into a container image (frontend/Dockerfile,
+#                Angular build + nginx serving dist/public with SPA fallback) and
+#                pushes it to ACR using `az acr build` (no local Docker daemon needed).
+# Release stage: points the target Azure App Service Web App's "frontend-ui" site
+#                container at the newly built image tag.
 #
 # --- One-time setup required in Azure DevOps before this pipeline can run ---
 #
-# 1. Variable group "minibank-frontend" (Pipelines > Library > + Variable group):
-#      swaDeploymentToken   - (mark as SECRET) from the Static Web App resource's
-#                             "Manage deployment token" blade, or:
-#                               az staticwebapp secrets list \
-#                                 --name <swa-name> --resource-group <rg> \
-#                                 --query "properties.apiKey" -o tsv
+# 1. Service connection: reuse the existing "sc-dev-petcare-cus-01" connection
+#    (Azure Resource Manager, workload identity federation, scoped to
+#    rg-dev-ai-cus-01 — already covers the ACR and the frontend Web App).
+#    No new connection needed.
 #
-# 2. Create an Azure DevOps Environment named "minibank-frontend-prod"
+# 2. Variable group "minibank-frontend" (Pipelines > Library > + Variable group):
+#      acrName                  - ACR name, e.g. acrdevpetcarecus01
+#      acrLoginServer           - e.g. acrdevpetcarecus01.azurecr.io
+#      webAppName               - target App Service Web App, e.g. app-dev-minibank-cus-01
+#      webAppResourceGroup      - resource group containing the Web App
+#      siteContainerName        - name of the Web App's site container, e.g. minibank-ui
+#      managedIdentityClientId  - client ID of the user-assigned managed identity the
+#                                 Web App uses to pull from ACR (must already have
+#                                 AcrPull on the registry)
+#
+#    None of these are secrets — the Web App pulls the image via its user-assigned
+#    managed identity, not registry admin credentials.
+#
+# 3. Create an Azure DevOps Environment named "minibank-frontend-prod"
 #    (Pipelines > Environments) if you want manual-approval gates on release.
+#
+# 4. One-time Azure setup (done once, outside this pipeline):
+#      - Create the Web App (Linux, container/site-containers publish model) on an
+#        existing Linux App Service Plan.
+#      - Enable the user-assigned managed identity on the Web App and grant it the
+#        AcrPull role on the ACR.
+#      - Confirm the site container's target port (8080) matches the Dockerfile.
 #
 # --- One-time manual step (not run by this pipeline) ---
 # The frontend calls the backend via relative "/api/*" URLs (see
-# frontend/src/app/services/bank.service.ts). To have those calls proxy
-# through to APIM same-origin (no CORS needed), link APIM as this Static
-# Web App's backend once:
-#
-#   az staticwebapp backends link \
-#     --name <swa-name> --resource-group <rg> \
-#     --backend-resource-id <apim-resource-id> --backend-region <region>
-#
-# This requires the Static Web App to be on the Standard plan.
+# frontend/src/app/services/bank.service.ts). To route those calls to APIM
+# same-origin, configure the Web App (or a reverse-proxy rule in front of it) to
+# forward /api/* to the APIM instance backing the AKS-hosted API.
 
 trigger:
   branches:
@@ -35,39 +52,44 @@ pr: none
 
 variables:
   - group: minibank-frontend
-  - name: appLocation
+  - name: imageRepository
+    value: minibank-frontend
+  - name: dockerfilePath
+    value: frontend/Dockerfile
+  - name: buildContext
     value: frontend
-  - name: outputLocation
-    value: dist/public
+  - name: imageTag
+    value: $(Build.BuildId)
 
 stages:
   - stage: Build
-    displayName: Build Angular app
+    displayName: Build and push frontend-ui image
     jobs:
-      - job: Build
+      - job: BuildPush
         pool:
           vmImage: ubuntu-latest
         steps:
-          - task: NodeTool@0
+          - task: AzureCLI@2
+            displayName: az acr build
             inputs:
-              versionSpec: "20.x"
-
-          - script: |
-              set -e
-              npm ci
-              NG_CLI_ANALYTICS=false npm run build -- --configuration production
-            workingDirectory: $(appLocation)
-            displayName: npm ci && ng build
-
-          - publish: $(System.DefaultWorkingDirectory)/$(appLocation)/$(outputLocation)
-            artifact: swa-app
+              azureSubscription: sc-dev-petcare-cus-01
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -e
+                az acr build \
+                  --registry $(acrName) \
+                  --image $(imageRepository):$(imageTag) \
+                  --image $(imageRepository):latest \
+                  --file $(dockerfilePath) \
+                  $(buildContext)
 
   - stage: Release
-    displayName: Deploy to Azure Static Web Apps
+    displayName: Deploy to Azure App Service Web App
     dependsOn: Build
     condition: succeeded()
     jobs:
-      - deployment: DeploySWA
+      - deployment: DeployWebApp
         environment: minibank-frontend-prod
         pool:
           vmImage: ubuntu-latest
@@ -75,13 +97,22 @@ stages:
           runOnce:
             deploy:
               steps:
-                - download: current
-                  artifact: swa-app
+                - task: AzureCLI@2
+                  displayName: az webapp sitecontainers update
+                  inputs:
+                    azureSubscription: sc-dev-petcare-cus-01
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -e
+                      az webapp sitecontainers update \
+                        --name $(webAppName) \
+                        --resource-group $(webAppResourceGroup) \
+                        --container-name $(siteContainerName) \
+                        --image $(acrLoginServer)/$(imageRepository):$(imageTag) \
+                        --user-assigned-identity $(managedIdentityClientId) \
+                        --target-port 8080
 
-                - script: |
-                    set -e
-                    npx --yes @azure/static-web-apps-cli deploy \
-                      "$(Pipeline.Workspace)/swa-app" \
-                      --deployment-token "$(swaDeploymentToken)" \
-                      --env production
-                  displayName: swa deploy
+                      az webapp restart \
+                        --name $(webAppName) \
+                        --resource-group $(webAppResourceGroup)

@@ -13,26 +13,36 @@
 #            that holds your AKS cluster, ACR, and APIM instance.
 #
 # 2. Variable group "minibank-backend" (Pipelines > Library > + Variable group):
-#      acrName             - ACR name, e.g. myregistry
-#      acrLoginServer      - e.g. myregistry.azurecr.io
-#      aksResourceGroup    - resource group containing the AKS cluster
-#      aksClusterName      - AKS cluster name
-#      k8sNamespace        - target namespace, e.g. minibank
-#      apimResourceGroup   - resource group containing the APIM instance
-#      apimServiceName     - APIM instance name
-#      apiBackendUrl       - HTTP(S) URL APIM should forward /api requests to
-#                            (an ingress hostname reachable from APIM, or an
-#                            internal LB address if APIM is VNet-injected)
-#      databaseUrl         - (mark as SECRET) DB connection string for the pod
+#      acrName                  - ACR name, e.g. myregistry
+#      acrLoginServer           - e.g. myregistry.azurecr.io
+#      aksResourceGroup         - resource group containing the AKS cluster
+#      aksClusterName           - AKS cluster name
+#      k8sNamespace             - target namespace, e.g. minibank
+#      apimResourceGroup        - resource group containing the APIM instance
+#      apimServiceName          - APIM instance name
+#      apiBackendUrl            - HTTP(S) URL APIM should forward /api requests to
+#                                 (an ingress hostname reachable from APIM, or an
+#                                 internal LB address if APIM is VNet-injected)
+#      sqlServerFqdn            - Azure SQL logical server, e.g. myserver.database.windows.net
+#      sqlDatabaseName          - Azure SQL database name, e.g. minibank
+#      managedIdentityClientId  - client ID of the user-assigned managed identity
+#                                 federated with the AKS namespace/service account
+#      managedIdentityTenantId  - (optional) tenant ID for that identity, if it
+#                                 differs from the AKS cluster's own tenant
+#
+#    None of these are secrets — the pod authenticates to Azure SQL via AKS
+#    workload identity federation, not a connection-string password.
 #
 # 3. Create an Azure DevOps Environment named "minibank-backend-prod"
 #    (Pipelines > Environments) if you want manual-approval gates on release.
 #
-# --- IMPORTANT CAVEAT ---
-# The Go API currently talks to PostgreSQL via lib/pq (see api-server/internal/db).
-# If the data layer has not yet been migrated to a SQL Server driver + T-SQL for
-# Azure SQL Database, this pipeline will deploy successfully but the pod will
-# fail at runtime on every DB call. That migration is a separate, code-level task.
+# 4. One-time Azure SQL setup (run once, outside this pipeline):
+#      CREATE USER [<managed-identity-name>] FROM EXTERNAL PROVIDER;
+#      ALTER ROLE db_datareader ADD MEMBER [<managed-identity-name>];
+#      ALTER ROLE db_datawriter ADD MEMBER [<managed-identity-name>];
+#    This grants the managed identity read/write access with no database
+#    ownership/admin role. Also confirm AKS workload identity federation is
+#    enabled for k8sNamespace's service account (see deploy/helm/minibank-api).
 
 trigger:
   branches:
@@ -123,7 +133,10 @@ stages:
                         --namespace $(k8sNamespace) --create-namespace \
                         --set image.repository=$(acrLoginServer)/$(imageRepository) \
                         --set image.tag=$(imageTag) \
-                        --set-string secrets.databaseUrl="$(databaseUrl)" \
+                        --set identity.clientId=$(managedIdentityClientId) \
+                        --set identity.tenantId=$(managedIdentityTenantId) \
+                        --set sql.serverFqdn=$(sqlServerFqdn) \
+                        --set sql.databaseName=$(sqlDatabaseName) \
                         --wait --timeout 5m
 
                 - task: AzureCLI@2

@@ -13,23 +13,23 @@ func (h *Handlers) GetDashboardSummary(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var s models.DashboardSummary
 
-	h.db.QueryRowContext(ctx, `SELECT COUNT(*)::int FROM users`).Scan(&s.TotalCustomers)
-	h.db.QueryRowContext(ctx, `SELECT COUNT(*)::int FROM accounts`).Scan(&s.TotalAccounts)
+	h.db.QueryRowContext(ctx, `SELECT CAST(COUNT(*) AS INT) FROM users`).Scan(&s.TotalCustomers)
+	h.db.QueryRowContext(ctx, `SELECT CAST(COUNT(*) AS INT) FROM accounts`).Scan(&s.TotalAccounts)
 	h.db.QueryRowContext(ctx,
 		`SELECT
-			COALESCE(SUM(CASE WHEN account_type='checking' THEN balance::float8 ELSE 0 END),0),
-			COALESCE(SUM(CASE WHEN account_type='savings' THEN balance::float8 ELSE 0 END),0),
-			COALESCE(SUM(balance::float8),0)
+			COALESCE(SUM(CASE WHEN account_type='checking' THEN CAST(balance AS FLOAT) ELSE 0 END),0),
+			COALESCE(SUM(CASE WHEN account_type='savings' THEN CAST(balance AS FLOAT) ELSE 0 END),0),
+			COALESCE(SUM(CAST(balance AS FLOAT)),0)
 		 FROM accounts`,
 	).Scan(&s.CheckingBalance, &s.SavingsBalance, &s.TotalBalance)
 
 	todayStart := time.Now().Truncate(24 * time.Hour)
 	h.db.QueryRowContext(ctx,
 		`SELECT
-			COALESCE(SUM(CASE WHEN type IN ('deposit','transfer_in') THEN amount::float8 ELSE 0 END),0),
-			COALESCE(SUM(CASE WHEN type IN ('withdrawal','transfer_out') THEN amount::float8 ELSE 0 END),0),
-			COUNT(*)::int
-		 FROM transactions WHERE created_at >= $1`, todayStart,
+			COALESCE(SUM(CASE WHEN type IN ('deposit','transfer_in') THEN CAST(amount AS FLOAT) ELSE 0 END),0),
+			COALESCE(SUM(CASE WHEN type IN ('withdrawal','transfer_out') THEN CAST(amount AS FLOAT) ELSE 0 END),0),
+			CAST(COUNT(*) AS INT)
+		 FROM transactions WHERE created_at >= @p1`, todayStart,
 	).Scan(&s.TotalDepositsToday, &s.TotalWithdrawalsToday, &s.TotalTransactionsToday)
 
 	jsonOK(w, s)
@@ -43,14 +43,13 @@ func (h *Handlers) GetRecentActivity(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rows, err := h.db.QueryContext(r.Context(),
-		`SELECT t.id, t.account_id, a.account_number, a.account_type,
-			u.first_name || ' ' || u.last_name,
-			t.related_account_id, t.type, t.amount::float8, t.balance_after::float8, t.description, t.created_at
+		`SELECT TOP (@p1) t.id, t.account_id, a.account_number, a.account_type,
+			u.first_name + ' ' + u.last_name,
+			t.related_account_id, t.type, CAST(t.amount AS FLOAT), CAST(t.balance_after AS FLOAT), t.description, t.created_at
 		 FROM transactions t
 		 JOIN accounts a ON t.account_id = a.id
 		 JOIN users u ON a.user_id = u.id
-		 ORDER BY t.created_at DESC
-		 LIMIT $1`, limit)
+		 ORDER BY t.created_at DESC`, limit)
 	if err != nil {
 		jsonError(w, 500, "Internal server error")
 		return
@@ -66,7 +65,10 @@ func (h *Handlers) GetRecentActivity(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, 500, "Internal server error")
 			return
 		}
-		if relID.Valid { v := int(relID.Int64); t.RelatedAccountID = &v }
+		if relID.Valid {
+			v := int(relID.Int64)
+			t.RelatedAccountID = &v
+		}
 		result = append(result, t)
 	}
 	jsonOK(w, result)

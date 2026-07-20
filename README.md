@@ -1,18 +1,23 @@
 # MiniBank — Three-Tier Banking Application
 
-A full-stack banking demo built with **Angular 19** (frontend), **Go** (REST API), and **PostgreSQL** (database).
+A full-stack banking demo built with **Angular 19** (frontend), **Go** (REST API), and **Azure SQL Database**.
 
 ---
 
 ## Architecture
 
 ```
-┌─────────────────────┐     HTTP/JSON      ┌──────────────────────┐     SQL      ┌──────────────┐
-│  Angular 19 Frontend│ ─────────────────► │  Go REST API (stdlib) │ ───────────► │  PostgreSQL  │
-│  (ng serve / SSR)   │                    │  net/http + lib/pq    │              │  (Drizzle    │
-│  Port: 19060        │                    │  Port: 8080           │              │   schema)    │
-└─────────────────────┘                    └──────────────────────┘              └──────────────┘
+┌─────────────────────┐     HTTP/JSON      ┌──────────────────────┐   T-SQL / Azure AD  ┌──────────────────┐
+│  Angular 19 Frontend│ ─────────────────► │  Go REST API (stdlib) │ ──────────────────► │  Azure SQL       │
+│  (ng serve / SSR)   │                    │  net/http +           │  (workload identity, │  Database        │
+│  Port: 19060        │                    │  go-mssqldb/azuread    │   no password)       │                  │
+└─────────────────────┘                    │  Port: 8080           │                      └──────────────────┘
+                                            └──────────────────────┘
 ```
+
+The pod authenticates to Azure SQL Database via AKS workload identity federation and a
+user-assigned managed identity — see `deploy/helm/minibank-api` and
+`api-server/internal/db/db.go`. No database password is stored anywhere in this repo.
 
 ---
 
@@ -25,7 +30,7 @@ minibank-source/
 │   ├── go.sum
 │   ├── cmd/server/main.go        # Entry point, CORS middleware
 │   └── internal/
-│       ├── db/db.go              # PostgreSQL connection pool
+│       ├── db/db.go              # Azure SQL connection pool (go-mssqldb/azuread, workload identity)
 │       ├── models/models.go      # Shared data structs
 │       └── handlers/
 │           ├── handlers.go       # Router wiring + helpers
@@ -59,10 +64,13 @@ minibank-source/
 │               └── transfer/     # Tabbed Transfer / Deposit / Withdraw
 │
 └── database/
-    └── schema/                   # Drizzle ORM schema (TypeScript)
-        ├── users.ts
-        ├── accounts.ts
-        └── transactions.ts
+    ├── schema/                   # Drizzle ORM schema (TypeScript) — describes the
+    │   │                         # original PostgreSQL design only, not used for Azure SQL
+    │   ├── users.ts
+    │   ├── accounts.ts
+    │   └── transactions.ts
+    └── azure-sql/
+        └── schema.sql             # Authoritative T-SQL DDL for the Azure SQL deployment target
 ```
 
 ---
@@ -93,10 +101,10 @@ minibank-source/
 ## Key Technical Notes
 
 - **Go router**: Uses Go 1.22+ `net/http.ServeMux` with method+path patterns — no external router needed.
-- **DB driver**: `github.com/lib/pq` — `pgx` is blocked by Replit's package firewall due to a CVE in a transitive dependency.
+- **DB driver**: `github.com/microsoft/go-mssqldb`, using its `azuread` subpackage with `fedauth=ActiveDirectoryWorkloadIdentity`. No password anywhere — the pod's Azure AD identity comes from AKS workload identity federation (see `deploy/helm/minibank-api`).
 - **Angular**: Standalone components with lazy-loading. `NG_CLI_ANALYTICS=false` must be set in the dev script or the CLI hangs on an interactive prompt.
 - **CORS**: Applied as a middleware wrapper in `main.go` — `Access-Control-Allow-Origin: *`.
-- **Money**: Stored as `NUMERIC(15,2)` in PostgreSQL, cast to `float8` in SQL queries for Go scanning.
+- **Money**: Stored as `DECIMAL(15,2)` in Azure SQL, cast to `FLOAT` in T-SQL queries for Go scanning.
 
 ---
 
@@ -105,15 +113,18 @@ minibank-source/
 ### Prerequisites
 - Go 1.22+
 - Node.js 20+ with pnpm
-- PostgreSQL 14+
+- An Azure SQL Database you can reach (dev/test instance is fine)
+- Azure CLI (`az login`) with a user that has `db_datareader`/`db_datawriter` on that database
 
 ### 1. Database
-Create a PostgreSQL database and set `DATABASE_URL` in your environment:
-```bash
-export DATABASE_URL="postgres://user:password@localhost:5432/minibank?sslmode=disable"
-```
+Run `database/azure-sql/schema.sql` against your Azure SQL Database (e.g. via `sqlcmd`, Azure Data Studio, or the Azure Portal query editor) to create the tables.
 
-Apply the schema (create tables matching the Drizzle schema in `database/schema/`).
+Then set the server/database env vars and sign in with the Azure CLI — the API's `ActiveDirectoryDefault` auth mode picks up your `az login` session automatically (the same code path that uses AKS workload identity in production, see `api-server/internal/db/db.go`):
+```bash
+az login
+export SQL_SERVER_FQDN="myserver.database.windows.net"
+export SQL_DATABASE_NAME="minibank"
+```
 
 ### 2. Go API
 ```bash

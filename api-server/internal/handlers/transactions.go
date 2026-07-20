@@ -22,8 +22,8 @@ func (h *Handlers) ListTransactions(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rows, err := h.db.QueryContext(r.Context(),
-		`SELECT id, account_id, related_account_id, type, amount::float8, balance_after::float8, description, created_at
-		 FROM transactions ORDER BY created_at DESC LIMIT $1 OFFSET $2`, limit, offset)
+		`SELECT id, account_id, related_account_id, type, CAST(amount AS FLOAT), CAST(balance_after AS FLOAT), description, created_at
+		 FROM transactions ORDER BY created_at DESC OFFSET @p2 ROWS FETCH NEXT @p1 ROWS ONLY`, limit, offset)
 	if err != nil {
 		jsonError(w, 500, "Internal server error")
 		return
@@ -61,7 +61,7 @@ func (h *Handlers) Deposit(w http.ResponseWriter, r *http.Request) {
 
 	var balance float64
 	var status string
-	err := h.db.QueryRowContext(ctx, `SELECT balance::float8, status FROM accounts WHERE id=$1`, body.AccountID).
+	err := h.db.QueryRowContext(ctx, `SELECT CAST(balance AS FLOAT), status FROM accounts WHERE id=@p1`, body.AccountID).
 		Scan(&balance, &status)
 	if err == sql.ErrNoRows {
 		jsonError(w, 404, "Account not found")
@@ -73,13 +73,13 @@ func (h *Handlers) Deposit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	newBalance := balance + body.Amount
-	h.db.ExecContext(ctx, `UPDATE accounts SET balance=$1 WHERE id=$2`, newBalance, body.AccountID)
+	h.db.ExecContext(ctx, `UPDATE accounts SET balance=@p1 WHERE id=@p2`, newBalance, body.AccountID)
 
 	var t models.Transaction
 	h.db.QueryRowContext(ctx,
 		`INSERT INTO transactions (account_id, type, amount, balance_after, description)
-		 VALUES ($1,'deposit',$2,$3,$4)
-		 RETURNING id, account_id, related_account_id, type, amount::float8, balance_after::float8, description, created_at`,
+		 OUTPUT INSERTED.id, INSERTED.account_id, INSERTED.related_account_id, INSERTED.type, CAST(INSERTED.amount AS FLOAT), CAST(INSERTED.balance_after AS FLOAT), INSERTED.description, INSERTED.created_at
+		 VALUES (@p1,'deposit',@p2,@p3,@p4)`,
 		body.AccountID, body.Amount, newBalance, body.Description,
 	).Scan(&t.ID, &t.AccountID, &t.RelatedAccountID, &t.Type, &t.Amount, &t.BalanceAfter, &t.Description, &t.CreatedAt)
 
@@ -100,7 +100,7 @@ func (h *Handlers) Withdraw(w http.ResponseWriter, r *http.Request) {
 
 	var balance float64
 	var status string
-	err := h.db.QueryRowContext(ctx, `SELECT balance::float8, status FROM accounts WHERE id=$1`, body.AccountID).
+	err := h.db.QueryRowContext(ctx, `SELECT CAST(balance AS FLOAT), status FROM accounts WHERE id=@p1`, body.AccountID).
 		Scan(&balance, &status)
 	if err == sql.ErrNoRows {
 		jsonError(w, 404, "Account not found")
@@ -120,13 +120,13 @@ func (h *Handlers) Withdraw(w http.ResponseWriter, r *http.Request) {
 	}
 
 	newBalance := balance - body.Amount
-	h.db.ExecContext(ctx, `UPDATE accounts SET balance=$1 WHERE id=$2`, newBalance, body.AccountID)
+	h.db.ExecContext(ctx, `UPDATE accounts SET balance=@p1 WHERE id=@p2`, newBalance, body.AccountID)
 
 	var t models.Transaction
 	h.db.QueryRowContext(ctx,
 		`INSERT INTO transactions (account_id, type, amount, balance_after, description)
-		 VALUES ($1,'withdrawal',$2,$3,$4)
-		 RETURNING id, account_id, related_account_id, type, amount::float8, balance_after::float8, description, created_at`,
+		 OUTPUT INSERTED.id, INSERTED.account_id, INSERTED.related_account_id, INSERTED.type, CAST(INSERTED.amount AS FLOAT), CAST(INSERTED.balance_after AS FLOAT), INSERTED.description, INSERTED.created_at
+		 VALUES (@p1,'withdrawal',@p2,@p3,@p4)`,
 		body.AccountID, body.Amount, newBalance, body.Description,
 	).Scan(&t.ID, &t.AccountID, &t.RelatedAccountID, &t.Type, &t.Amount, &t.BalanceAfter, &t.Description, &t.CreatedAt)
 
@@ -152,7 +152,7 @@ func (h *Handlers) Transfer(w http.ResponseWriter, r *http.Request) {
 
 	var fromBalance float64
 	var fromStatus string
-	err := h.db.QueryRowContext(ctx, `SELECT balance::float8, status FROM accounts WHERE id=$1`, body.FromAccountID).
+	err := h.db.QueryRowContext(ctx, `SELECT CAST(balance AS FLOAT), status FROM accounts WHERE id=@p1`, body.FromAccountID).
 		Scan(&fromBalance, &fromStatus)
 	if err == sql.ErrNoRows {
 		jsonError(w, 404, "Source account not found")
@@ -169,7 +169,7 @@ func (h *Handlers) Transfer(w http.ResponseWriter, r *http.Request) {
 
 	var toBalance float64
 	var toStatus string
-	err = h.db.QueryRowContext(ctx, `SELECT balance::float8, status FROM accounts WHERE id=$1`, body.ToAccountID).
+	err = h.db.QueryRowContext(ctx, `SELECT CAST(balance AS FLOAT), status FROM accounts WHERE id=@p1`, body.ToAccountID).
 		Scan(&toBalance, &toStatus)
 	if err == sql.ErrNoRows {
 		jsonError(w, 404, "Destination account not found")
@@ -183,26 +183,32 @@ func (h *Handlers) Transfer(w http.ResponseWriter, r *http.Request) {
 	newFrom := fromBalance - body.Amount
 	newTo := toBalance + body.Amount
 
-	h.db.ExecContext(ctx, `UPDATE accounts SET balance=$1 WHERE id=$2`, newFrom, body.FromAccountID)
-	h.db.ExecContext(ctx, `UPDATE accounts SET balance=$1 WHERE id=$2`, newTo, body.ToAccountID)
+	h.db.ExecContext(ctx, `UPDATE accounts SET balance=@p1 WHERE id=@p2`, newFrom, body.FromAccountID)
+	h.db.ExecContext(ctx, `UPDATE accounts SET balance=@p1 WHERE id=@p2`, newTo, body.ToAccountID)
 
 	var debit, credit models.Transaction
 	var relDebit, relCredit sql.NullInt64
 	h.db.QueryRowContext(ctx,
 		`INSERT INTO transactions (account_id, related_account_id, type, amount, balance_after, description)
-		 VALUES ($1,$2,'transfer_out',$3,$4,$5)
-		 RETURNING id, account_id, related_account_id, type, amount::float8, balance_after::float8, description, created_at`,
+		 OUTPUT INSERTED.id, INSERTED.account_id, INSERTED.related_account_id, INSERTED.type, CAST(INSERTED.amount AS FLOAT), CAST(INSERTED.balance_after AS FLOAT), INSERTED.description, INSERTED.created_at
+		 VALUES (@p1,@p2,'transfer_out',@p3,@p4,@p5)`,
 		body.FromAccountID, body.ToAccountID, body.Amount, newFrom, body.Description,
 	).Scan(&debit.ID, &debit.AccountID, &relDebit, &debit.Type, &debit.Amount, &debit.BalanceAfter, &debit.Description, &debit.CreatedAt)
-	if relDebit.Valid { v := int(relDebit.Int64); debit.RelatedAccountID = &v }
+	if relDebit.Valid {
+		v := int(relDebit.Int64)
+		debit.RelatedAccountID = &v
+	}
 
 	h.db.QueryRowContext(ctx,
 		`INSERT INTO transactions (account_id, related_account_id, type, amount, balance_after, description)
-		 VALUES ($1,$2,'transfer_in',$3,$4,$5)
-		 RETURNING id, account_id, related_account_id, type, amount::float8, balance_after::float8, description, created_at`,
+		 OUTPUT INSERTED.id, INSERTED.account_id, INSERTED.related_account_id, INSERTED.type, CAST(INSERTED.amount AS FLOAT), CAST(INSERTED.balance_after AS FLOAT), INSERTED.description, INSERTED.created_at
+		 VALUES (@p1,@p2,'transfer_in',@p3,@p4,@p5)`,
 		body.ToAccountID, body.FromAccountID, body.Amount, newTo, body.Description,
 	).Scan(&credit.ID, &credit.AccountID, &relCredit, &credit.Type, &credit.Amount, &credit.BalanceAfter, &credit.Description, &credit.CreatedAt)
-	if relCredit.Valid { v := int(relCredit.Int64); credit.RelatedAccountID = &v }
+	if relCredit.Valid {
+		v := int(relCredit.Int64)
+		credit.RelatedAccountID = &v
+	}
 
 	jsonCreated(w, map[string]any{"debitTransaction": debit, "creditTransaction": credit})
 }

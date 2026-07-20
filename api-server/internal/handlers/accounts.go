@@ -10,7 +10,7 @@ import (
 
 func (h *Handlers) ListAccounts(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.db.QueryContext(r.Context(),
-		`SELECT id, user_id, account_number, account_type, balance::float8, status, created_at
+		`SELECT id, user_id, account_number, account_type, CAST(balance AS FLOAT), status, created_at
 		 FROM accounts ORDER BY created_at`)
 	if err != nil {
 		jsonError(w, 500, "Internal server error")
@@ -54,8 +54,8 @@ func (h *Handlers) CreateAccount(w http.ResponseWriter, r *http.Request) {
 	var a models.Account
 	err := h.db.QueryRowContext(ctx,
 		`INSERT INTO accounts (user_id, account_number, account_type, balance, status)
-		 VALUES ($1,$2,$3,$4,'active')
-		 RETURNING id, user_id, account_number, account_type, balance::float8, status, created_at`,
+		 OUTPUT INSERTED.id, INSERTED.user_id, INSERTED.account_number, INSERTED.account_type, CAST(INSERTED.balance AS FLOAT), INSERTED.status, INSERTED.created_at
+		 VALUES (@p1,@p2,@p3,@p4,'active')`,
 		body.UserID, accountNumber, body.AccountType, body.InitialDeposit,
 	).Scan(&a.ID, &a.UserID, &a.AccountNumber, &a.AccountType, &a.Balance, &a.Status, &a.CreatedAt)
 	if err != nil {
@@ -66,7 +66,7 @@ func (h *Handlers) CreateAccount(w http.ResponseWriter, r *http.Request) {
 	if body.InitialDeposit > 0 {
 		h.db.ExecContext(ctx,
 			`INSERT INTO transactions (account_id, type, amount, balance_after, description)
-			 VALUES ($1,'deposit',$2,$2,'Initial deposit')`,
+			 VALUES (@p1,'deposit',@p2,@p2,'Initial deposit')`,
 			a.ID, body.InitialDeposit)
 	}
 	jsonCreated(w, a)
@@ -80,8 +80,8 @@ func (h *Handlers) GetAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	var a models.Account
 	err = h.db.QueryRowContext(r.Context(),
-		`SELECT id, user_id, account_number, account_type, balance::float8, status, created_at
-		 FROM accounts WHERE id=$1`, id,
+		`SELECT id, user_id, account_number, account_type, CAST(balance AS FLOAT), status, created_at
+		 FROM accounts WHERE id=@p1`, id,
 	).Scan(&a.ID, &a.UserID, &a.AccountNumber, &a.AccountType, &a.Balance, &a.Status, &a.CreatedAt)
 	if err == sql.ErrNoRows {
 		jsonError(w, 404, "Account not found")
@@ -101,8 +101,8 @@ func (h *Handlers) GetAccountTransactions(w http.ResponseWriter, r *http.Request
 		return
 	}
 	rows, err := h.db.QueryContext(r.Context(),
-		`SELECT id, account_id, related_account_id, type, amount::float8, balance_after::float8, description, created_at
-		 FROM transactions WHERE account_id=$1 ORDER BY created_at`, id)
+		`SELECT id, account_id, related_account_id, type, CAST(amount AS FLOAT), CAST(balance_after AS FLOAT), description, created_at
+		 FROM transactions WHERE account_id=@p1 ORDER BY created_at`, id)
 	if err != nil {
 		jsonError(w, 500, "Internal server error")
 		return

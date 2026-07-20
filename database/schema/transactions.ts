@@ -1,3 +1,6 @@
+// NOTE: This describes the original PostgreSQL-backed design only. It is not
+// used for the Azure SQL deployment target — see database/azure-sql/schema.sql,
+// which is authoritative there (Drizzle has no SQL Server dialect).
 import { pgTable, serial, integer, numeric, text, timestamp, pgEnum } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";

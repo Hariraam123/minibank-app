@@ -21,10 +21,10 @@ app.kubernetes.io/name: {{ include "minibank-api.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
-{{- define "minibank-api.secretName" -}}
-{{- if .Values.secrets.existingSecretName -}}
-{{- .Values.secrets.existingSecretName -}}
+{{- define "minibank-api.serviceAccountName" -}}
+{{- if .Values.serviceAccount.create -}}
+{{- default (include "minibank-api.fullname" .) .Values.serviceAccount.name -}}
 {{- else -}}
-{{- printf "%s-db" (include "minibank-api.fullname" .) -}}
+{{- default "default" .Values.serviceAccount.name -}}
 {{- end -}}
 {{- end -}}

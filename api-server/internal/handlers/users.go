@@ -6,7 +6,8 @@ import (
 	"math/rand"
 	"net/http"
 	"strconv"
-	"strings"
+
+	mssql "github.com/microsoft/go-mssqldb"
 
 	"minibank/internal/models"
 )
@@ -52,12 +53,12 @@ func (h *Handlers) CreateUser(w http.ResponseWriter, r *http.Request) {
 	var u models.User
 	err := h.db.QueryRowContext(r.Context(),
 		`INSERT INTO users (first_name, last_name, email, phone, address)
-		 VALUES ($1,$2,$3,$4,$5)
-		 RETURNING id, first_name, last_name, email, phone, address, created_at`,
+		 OUTPUT INSERTED.id, INSERTED.first_name, INSERTED.last_name, INSERTED.email, INSERTED.phone, INSERTED.address, INSERTED.created_at
+		 VALUES (@p1,@p2,@p3,@p4,@p5)`,
 		body.FirstName, body.LastName, body.Email, body.Phone, body.Address,
 	).Scan(&u.ID, &u.FirstName, &u.LastName, &u.Email, &u.Phone, &u.Address, &u.CreatedAt)
 	if err != nil {
-		if strings.Contains(err.Error(), "unique") {
+		if isUniqueViolation(err) {
 			jsonError(w, 400, "Email already registered")
 			return
 		}
@@ -65,6 +66,18 @@ func (h *Handlers) CreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonCreated(w, u)
+}
+
+// isUniqueViolation reports whether err is a SQL Server unique/primary-key
+// constraint violation (error number 2627) or duplicate key on a unique
+// index (2601) — the T-SQL equivalents of Postgres's "unique" error text.
+func isUniqueViolation(err error) bool {
+	sqlErr, ok := err.(mssql.Error)
+	if !ok {
+		return false
+	}
+	num := sqlErr.SQLErrorNumber()
+	return num == 2627 || num == 2601
 }
 
 func (h *Handlers) GetUser(w http.ResponseWriter, r *http.Request) {
@@ -75,7 +88,7 @@ func (h *Handlers) GetUser(w http.ResponseWriter, r *http.Request) {
 	}
 	var u models.User
 	err = h.db.QueryRowContext(r.Context(),
-		`SELECT id, first_name, last_name, email, phone, address, created_at FROM users WHERE id=$1`, id,
+		`SELECT id, first_name, last_name, email, phone, address, created_at FROM users WHERE id=@p1`, id,
 	).Scan(&u.ID, &u.FirstName, &u.LastName, &u.Email, &u.Phone, &u.Address, &u.CreatedAt)
 	if err == sql.ErrNoRows {
 		jsonError(w, 404, "User not found")
@@ -95,8 +108,8 @@ func (h *Handlers) GetUserAccounts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := h.db.QueryContext(r.Context(),
-		`SELECT id, user_id, account_number, account_type, balance::float8, status, created_at
-		 FROM accounts WHERE user_id=$1 ORDER BY created_at`, id)
+		`SELECT id, user_id, account_number, account_type, CAST(balance AS FLOAT), status, created_at
+		 FROM accounts WHERE user_id=@p1 ORDER BY created_at`, id)
 	if err != nil {
 		jsonError(w, 500, "Internal server error")
 		return
@@ -124,8 +137,8 @@ func (h *Handlers) GetUserSummary(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	rows, err := h.db.QueryContext(ctx,
-		`SELECT id, user_id, account_number, account_type, balance::float8, status, created_at
-		 FROM accounts WHERE user_id=$1`, id)
+		`SELECT id, user_id, account_number, account_type, CAST(balance AS FLOAT), status, created_at
+		 FROM accounts WHERE user_id=@p1`, id)
 	if err != nil {
 		jsonError(w, 500, "Internal server error")
 		return
@@ -149,9 +162,9 @@ func (h *Handlers) GetUserSummary(w http.ResponseWriter, r *http.Request) {
 		var deps, wds float64
 		h.db.QueryRowContext(ctx,
 			`SELECT
-				COALESCE(SUM(CASE WHEN type IN ('deposit','transfer_in') THEN amount::float8 ELSE 0 END),0),
-				COALESCE(SUM(CASE WHEN type IN ('withdrawal','transfer_out') THEN amount::float8 ELSE 0 END),0)
-			 FROM transactions WHERE account_id=$1`, a.ID,
+				COALESCE(SUM(CASE WHEN type IN ('deposit','transfer_in') THEN CAST(amount AS FLOAT) ELSE 0 END),0),
+				COALESCE(SUM(CASE WHEN type IN ('withdrawal','transfer_out') THEN CAST(amount AS FLOAT) ELSE 0 END),0)
+			 FROM transactions WHERE account_id=@p1`, a.ID,
 		).Scan(&deps, &wds)
 		totalDeposits += deps
 		totalWithdrawals += wds

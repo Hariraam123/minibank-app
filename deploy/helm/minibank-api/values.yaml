@@ -8,6 +8,22 @@ image:
 nameOverride: ""
 fullnameOverride: ""
 
+serviceAccount:
+  create: true
+  name: ""
+
+# User-assigned managed identity federated with this namespace/service account
+# via AKS workload identity. The pod authenticates to Azure SQL with this
+# identity — no password anywhere in this chart.
+identity:
+  clientId: ""   # required: managed identity client ID
+  tenantId: ""   # optional: defaults to the AKS cluster's tenant if omitted
+
+# Azure SQL Database the API connects to (see api-server/internal/db/db.go).
+sql:
+  serverFqdn: ""     # e.g. myserver.database.windows.net
+  databaseName: ""   # e.g. minibank
+
 service:
   type: ClusterIP
   port: 80
@@ -29,15 +45,6 @@ autoscaling:
 
 env:
   PORT: "8080"
-
-# The API reads its DB connection string from the DATABASE_URL env var.
-# Never commit a real value here — pass it at deploy time:
-#   helm upgrade --set-string secrets.databaseUrl="$DATABASE_URL"
-# or set secrets.existingSecretName to reuse a Secret you manage out-of-band
-# (e.g. via the Secrets Store CSI driver / Azure Key Vault provider).
-secrets:
-  databaseUrl: ""
-  existingSecretName: ""
 
 ingress:
   enabled: false
