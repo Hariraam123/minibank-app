@@ -1,0 +1,115 @@
+# Release pipeline for the MiniBank Go API.
+# Deploys the image built by azure-pipelines-backend-build.yml to AKS via
+# Helm, using workload identity for Azure SQL auth (no password). Triggered
+# automatically when the build pipeline completes on main (via the
+# `resources.pipelines` link below) — this pipeline has no trigger of its
+# own.
+#
+# --- One-time setup required in Azure DevOps before this pipeline can run ---
+#
+# 1. Service connection: reuse the existing "sc-dev-petcare-cus-01" connection
+#    (Azure Resource Manager, workload identity federation, scoped to
+#    rg-dev-ai-cus-01 — already covers the AKS cluster). No new connection
+#    needed.
+#
+# 2. Variable group "dev-minibank-backend" (shared with the build pipeline) —
+#    this pipeline uses:
+#      acrLoginServer           - e.g. acrdevpetcarecus01.azurecr.io
+#      aksResourceGroup         - resource group containing the AKS cluster
+#      aksClusterName           - AKS cluster name
+#      k8sNamespace             - target namespace, e.g. minibank
+#      sqlServerFqdn            - Azure SQL logical server, e.g. myserver.database.windows.net
+#      sqlDatabaseName          - Azure SQL database name
+#      managedIdentityClientId  - client ID of the user-assigned managed identity
+#                                 federated with the AKS namespace/service account
+#      managedIdentityTenantId  - tenant ID for that identity
+#
+# 3. Create this pipeline in Azure DevOps (Pipelines > New pipeline > this file).
+#    It must be created AFTER the build pipeline exists, and the build
+#    pipeline must be named exactly "minibank-api-build" (see
+#    `resources.pipelines.source` below) — rename it there if you used a
+#    different name.
+#
+# 4. Create a new Azure DevOps Environment for this pipeline (e.g.
+#    "minibank-backend-dev") that you create/own yourself, rather than
+#    reusing someone else's existing environment — reusing one you don't
+#    administer can leave the pipeline permanently stuck on an
+#    unauthorizable "permission needed" prompt (hit this exact issue with
+#    the frontend release pipeline against the shared "Dev" environment).
+#    Update the `environment:` value below to match whatever you name it.
+#
+# 5. One-time Azure SQL setup (run once, outside this pipeline):
+#      CREATE USER [<managed-identity-name>] FROM EXTERNAL PROVIDER;
+#      ALTER ROLE db_datareader ADD MEMBER [<managed-identity-name>];
+#      ALTER ROLE db_datawriter ADD MEMBER [<managed-identity-name>];
+#    This grants the managed identity read/write access with no database
+#    ownership/admin role.
+#
+# Note: publishing the API into Azure API Management is deliberately not
+# included yet — see the note in azure-pipelines-backend-build.yml.
+
+trigger: none
+
+resources:
+  pipelines:
+    - pipeline: minibank-api-build
+      source: minibank-api-build
+      trigger:
+        branches:
+          include: [main]
+
+pr: none
+
+variables:
+  - group: dev-minibank-backend
+  - name: imageRepository
+    value: minibank-api
+  - name: helmChartPath
+    value: deploy/helm/minibank-api
+
+stages:
+  - stage: Release
+    displayName: Deploy to AKS
+    jobs:
+      - deployment: DeployAKS
+        environment: minibank-backend-dev
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                - download: minibank-api-build
+                  artifact: image-info
+
+                - script: |
+                    set -e
+                    tag=$(cat $(Pipeline.Workspace)/minibank-api-build/image-info/imageTag.txt)
+                    echo "##vso[task.setvariable variable=imageTag]$tag"
+                    echo "Deploying image tag: $tag"
+                  displayName: Read image tag from build artifact
+
+                - task: AzureCLI@2
+                  displayName: helm upgrade --install
+                  inputs:
+                    azureSubscription: sc-dev-petcare-cus-01
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -e
+                      az aks get-credentials \
+                        --resource-group $(aksResourceGroup) \
+                        --name $(aksClusterName) \
+                        --overwrite-existing
+
+                      helm upgrade --install minibank-api $(helmChartPath) \
+                        --namespace $(k8sNamespace) --create-namespace \
+                        --set image.repository=$(acrLoginServer)/$(imageRepository) \
+                        --set image.tag=$(imageTag) \
+                        --set identity.clientId=$(managedIdentityClientId) \
+                        --set identity.tenantId=$(managedIdentityTenantId) \
+                        --set sql.serverFqdn=$(sqlServerFqdn) \
+                        --set sql.databaseName=$(sqlDatabaseName) \
+                        --wait --timeout 5m

@@ -1,0 +1,100 @@
+# Build pipeline for the MiniBank Go API.
+# go vet/build, then builds & pushes the container image to ACR using
+# `az acr build` (no local Docker daemon needed). Publishes the built image
+# tag as a pipeline artifact so the release pipeline knows exactly which
+# image to deploy.
+#
+# --- One-time setup required in Azure DevOps before this pipeline can run ---
+#
+# 1. Service connection: reuse the existing "sc-dev-petcare-cus-01" connection
+#    (Azure Resource Manager, workload identity federation, scoped to
+#    rg-dev-ai-cus-01 — already covers the ACR). No new connection needed.
+#
+# 2. Variable group "dev-minibank-backend" (Pipelines > Library > + Variable group):
+#      acrName                  - ACR name, e.g. acrdevpetcarecus01
+#      acrLoginServer           - e.g. acrdevpetcarecus01.azurecr.io
+#      aksResourceGroup         - resource group containing the AKS cluster (release only)
+#      aksClusterName           - AKS cluster name (release only)
+#      k8sNamespace             - target namespace, e.g. minibank (release only)
+#      sqlServerFqdn            - Azure SQL logical server (release only)
+#      sqlDatabaseName          - Azure SQL database name (release only)
+#      managedIdentityClientId  - client ID of the user-assigned managed identity
+#                                 federated with the AKS namespace/service account
+#                                 (release only)
+#      managedIdentityTenantId  - tenant ID for that identity (release only)
+#
+#    None of these are secrets — the pod authenticates to Azure SQL via AKS
+#    workload identity federation, not a connection-string password.
+#
+# 3. Create this pipeline in Azure DevOps (Pipelines > New pipeline > this file)
+#    and name it exactly "minibank-api-build" — the release pipeline's
+#    `resources.pipelines.source` refers to it by that name.
+#
+# Note: this pipeline only builds and pushes the image. Publishing the API
+# into Azure API Management is deliberately not included yet — the AKS
+# service is ClusterIP-only (no ingress) and the APIM instance in this
+# environment has no VNet integration, so there is no reachable backend URL
+# for APIM to point at. Add that stage back once an ingress endpoint (or
+# APIM VNet integration) exists.
+
+trigger:
+  branches:
+    include: [main]
+  paths:
+    include: [api-server/*, deploy/helm/minibank-api/*]
+
+pr: none
+
+variables:
+  - group: dev-minibank-backend
+  - name: imageRepository
+    value: minibank-api
+  - name: dockerfilePath
+    value: api-server/Dockerfile
+  - name: buildContext
+    value: api-server
+  - name: imageTag
+    value: $(Build.BuildId)
+
+stages:
+  - stage: Build
+    displayName: Build and push API image
+    jobs:
+      - job: BuildPush
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: GoTool@0
+            inputs:
+              version: "1.25"
+
+          - script: |
+              set -e
+              go vet ./...
+              go build ./...
+            workingDirectory: $(buildContext)
+            displayName: go vet && go build
+
+          - task: AzureCLI@2
+            displayName: az acr build
+            inputs:
+              azureSubscription: sc-dev-petcare-cus-01
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -e
+                az acr build \
+                  --registry $(acrName) \
+                  --image $(imageRepository):$(imageTag) \
+                  --image $(imageRepository):latest \
+                  --file $(dockerfilePath) \
+                  $(buildContext)
+
+          - script: |
+              set -e
+              mkdir -p $(Build.ArtifactStagingDirectory)/image-info
+              echo "$(imageTag)" > $(Build.ArtifactStagingDirectory)/image-info/imageTag.txt
+            displayName: Record built image tag
+
+          - publish: $(Build.ArtifactStagingDirectory)/image-info
+            artifact: image-info
