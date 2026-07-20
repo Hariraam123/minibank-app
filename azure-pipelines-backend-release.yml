@@ -99,10 +99,18 @@ stages:
                     scriptLocation: inlineScript
                     inlineScript: |
                       set -e
+                      az aks install-cli --only-show-errors
+
                       az aks get-credentials \
                         --resource-group $(aksResourceGroup) \
                         --name $(aksClusterName) \
                         --overwrite-existing
+
+                      # This is an Azure AD / Azure RBAC-enabled cluster, so the kubeconfig
+                      # az generates defaults to interactive devicecode auth, which can't
+                      # work on an unattended build agent. Convert it to reuse this task's
+                      # already-authenticated az CLI session instead.
+                      kubelogin convert-kubeconfig -l azurecli
 
                       helm upgrade --install minibank-api $(helmChartPath) \
                         --namespace $(k8sNamespace) --create-namespace \
