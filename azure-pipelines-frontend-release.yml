@@ -11,7 +11,7 @@
 #    rg-dev-ai-cus-01 — already covers the frontend Web App). No new
 #    connection needed.
 #
-# 2. Variable group "minibank-frontend" (shared with the build pipeline) —
+# 2. Variable group "dev-minibank" (shared with the build pipeline) —
 #    this pipeline uses:
 #      acrLoginServer           - e.g. acrdevpetcarecus01.azurecr.io
 #      webAppName               - target App Service Web App, e.g. app-dev-minibank-cus-01
@@ -43,9 +43,7 @@ resources:
 pr: none
 
 variables:
-  - group: minibank-frontend
-  - name: imageRepository
-    value: minibank-frontend
+  - group: dev-minibank
 
 stages:
   - stage: Release

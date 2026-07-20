@@ -7,10 +7,10 @@
 
 ## 2. Frontend pipeline rewrite
 
-- [x] 2.1 Update `azure-pipelines-frontend.yml` Build stage to build/push the frontend image via `az acr build`, mirroring `azure-pipelines-backend.yml`'s Build stage
-- [x] 2.2 Update the Release stage to run `az webapp sitecontainers update` (the Web App was created via the portal's newer site-containers publish model, not the classic single-container config) pointing the `minibank-ui` site container at the new image tag, followed by a restart
-- [x] 2.3 Update the `minibank-frontend` variable group documentation in the pipeline's header comment: drop `swaDeploymentToken`, add `webAppName`, `webAppResourceGroup`, `siteContainerName`, `managedIdentityClientId`, and ACR variables (`acrName`/`acrLoginServer`)
-- [x] 2.4 Update the pipeline's one-time-setup comments to describe the existing Web App (Linux, site-containers publish model) on the shared App Service Plan, its managed-identity AcrPull grant, and the 8080 target port, instead of the Static Web Apps / deployment-token setup
+- [x] 2.1 Build/push the frontend image via `az acr build`, mirroring `azure-pipelines-backend.yml`'s Build stage — split out into its own pipeline file `azure-pipelines-frontend-build.yml` (per user request, build and release are separate Azure DevOps pipeline definitions, not stages in one file), publishing the built image tag as a pipeline artifact
+- [x] 2.2 Deploy via `az webapp sitecontainers update` (the Web App was created via the portal's newer site-containers publish model, not the classic single-container config) pointing the `minibank-ui` site container at the built image tag, followed by a restart — split into `azure-pipelines-frontend-release.yml`, triggered off the build pipeline completing via a `resources.pipelines` link (source: `minibank-frontend-ui-build`) and consuming its published image-tag artifact
+- [x] 2.3 Update the `minibank-frontend` variable group documentation in both pipelines' header comments: drop `swaDeploymentToken`, add `webAppName`, `webAppResourceGroup`, `siteContainerName`, `managedIdentityClientId`, and ACR variables (`acrName`/`acrLoginServer`) — one shared variable group used by both
+- [x] 2.4 Update both pipelines' one-time-setup comments to describe the existing Web App (Linux, site-containers publish model) on the shared App Service Plan, its managed-identity AcrPull grant, the 8080 target port, and (for the release pipeline) that the build pipeline must be named exactly `minibank-frontend-ui-build` for the trigger link to resolve
 
 ## 3. Azure SQL schema deployment step
 

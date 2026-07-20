@@ -11,7 +11,7 @@
 #    (Azure Resource Manager, workload identity federation, scoped to
 #    rg-dev-ai-cus-01 — already covers the ACR). No new connection needed.
 #
-# 2. Variable group "minibank-frontend" (Pipelines > Library > + Variable group) —
+# 2. Variable group "dev-minibank" (Pipelines > Library > + Variable group) —
 #    shared with the release pipeline:
 #      acrName                  - ACR name, e.g. acrdevpetcarecus01
 #      acrLoginServer           - e.g. acrdevpetcarecus01.azurecr.io
@@ -35,6 +35,8 @@ pr: none
 
 variables:
   - group: dev-minibank
+  - name: imageTag
+    value: $(Build.BuildId)
 
 stages:
   - stage: Build
