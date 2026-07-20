@@ -25,9 +25,14 @@ sql:
   databaseName: ""   # e.g. minibank
 
 service:
-  type: ClusterIP
+  type: LoadBalancer
   port: 80
   targetPort: 8080
+  # Azure DNS label so the frontend's reverse proxy has a stable hostname to
+  # target instead of a raw IP that would change if the LoadBalancer service
+  # is ever recreated. Becomes <label>.<region>.cloudapp.azure.com.
+  annotations:
+    service.beta.kubernetes.io/azure-dns-label-name: minibank-api-cus01-dev
 
 resources:
   requests:
