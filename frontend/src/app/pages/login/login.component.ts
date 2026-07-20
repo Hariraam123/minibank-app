@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import { BankService } from '../../services/bank.service';
+import { LogoMarkComponent } from '../../shared/logo-mark.component';
 
 const CUSTOMER_EMAIL = 'alice.morgan@example.com';
 const CUSTOMER_PASSWORD = 'password123';
@@ -13,7 +14,7 @@ const EMPLOYEE_PASSWORD = 'admin123';
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, LogoMarkComponent],
   templateUrl: './login.component.html',
   styleUrl: './login.component.css',
 })
