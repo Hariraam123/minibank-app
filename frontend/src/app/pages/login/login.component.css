@@ -98,6 +98,15 @@
   margin: 0 auto 16px;
 }
 
+.card-wordmark {
+  font-size: 20px;
+  font-weight: 800;
+  margin: 2px 0 14px;
+  letter-spacing: -.01em;
+}
+.card-wordmark .mini { color: #1d4ed8; }
+.card-wordmark .bank { color: #16a34a; }
+
 .login-card h2 {
   font-size: 21px;
   font-weight: 700;
