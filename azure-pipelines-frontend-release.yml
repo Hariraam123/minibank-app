@@ -70,14 +70,14 @@ stages:
                   displayName: Read image tag from build artifact
 
                 - task: AzureCLI@2
-                  displayName: az webapp sitecontainers update
+                  displayName: az webapp sitecontainers creation
                   inputs:
                     azureSubscription: $(serviceConnection)
                     scriptType: bash
                     scriptLocation: inlineScript
                     inlineScript: |
                       set -e
-                      az webapp sitecontainers update \
+                      az webapp sitecontainers create \
                         --name $(webAppName) \
                         --resource-group $(webAppResourceGroup) \
                         --container-name $(siteContainerName) \
