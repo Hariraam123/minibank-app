@@ -94,7 +94,7 @@ stages:
                 - task: AzureCLI@2
                   displayName: helm upgrade --install
                   inputs:
-                    azureSubscription: sc-dev-petcare-cus-01
+                    azureSubscription: sc-dev-petcare-cus-02
                     scriptType: bash
                     scriptLocation: inlineScript
                     inlineScript: |
