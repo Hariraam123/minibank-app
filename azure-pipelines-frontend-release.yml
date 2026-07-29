@@ -72,7 +72,7 @@ stages:
                 - task: AzureCLI@2
                   displayName: az webapp sitecontainers update
                   inputs:
-                    azureSubscription: sc-dev-petcare-cus-01
+                    azureSubscription: sc-dev-petcare-cus-02
                     scriptType: bash
                     scriptLocation: inlineScript
                     inlineScript: |
