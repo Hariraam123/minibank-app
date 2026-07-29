@@ -78,7 +78,7 @@ stages:
           - task: AzureCLI@2
             displayName: az acr build
             inputs:
-              azureSubscription: sc-dev-petcare-cus-02
+              azureSubscription: $(serviceConnection)
               scriptType: bash
               scriptLocation: inlineScript
               inlineScript: |
