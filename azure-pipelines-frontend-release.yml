@@ -82,7 +82,7 @@ stages:
                         --resource-group $(webAppResourceGroup) \
                         --container-name $(siteContainerName) \
                         --image $(acrLoginServer)/$(imageRepository):$(imageTag) \
-                        --user-assigned-identity $(managedIdentityClientId) \
+                        # --user-assigned-identity $(managedIdentityClientId) \
                         --target-port 8080
 
                       az webapp restart \
