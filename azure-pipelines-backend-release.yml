@@ -111,7 +111,19 @@ stages:
                       # work on an unattended build agent. Convert it to reuse this task's
                       # already-authenticated az CLI session instead.
                       kubelogin convert-kubeconfig -l azurecli
-
+                      
+                      echo "===== Azure Account ====="
+                      az account show
+                      
+                      echo "===== Kubernetes Context ====="
+                      kubectl config current-context
+                      
+                      echo "===== Can I list secrets ====="
+                      kubectl auth can-i list secrets -n $(k8sNamespace)
+                      
+                      echo "===== Get secrets ====="
+                      kubectl get secrets -n $(k8sNamespace)
+                      
                       helm upgrade --install minibank-api $(helmChartPath) \
                         --namespace $(k8sNamespace) --create-namespace \
                         --set image.repository=$(acrLoginServer)/$(imageRepository) \
