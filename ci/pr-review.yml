@@ -1,12 +1,14 @@
-# azure-pipelines.yml
+# ci/pr-review.yml
 #
 # PR validation pipeline: on every PR into the target branches, checks out
 # the PR diff, sends it to Claude for a detailed code review, and posts the
 # review as a comment thread on the pull request. Optionally fails the build
 # if Claude flags blocking issues, so it can be used as a required PR check.
 #
-# SETUP (see README.md for full details):
-#   1. Create this as a YAML pipeline in Azure DevOps pointing at this file.
+# SETUP (see ci/README.md for full details):
+#   1. In Azure DevOps: Pipelines > New pipeline > point at /ci/pr-review.yml
+#      in this repo (not the root-level pr-review.yml, if one still exists —
+#      that one is stale and should be deleted to avoid confusion).
 #   2. Add a pipeline variable group or secret variable named ANTHROPIC_API_KEY.
 #   3. Grant "Contribute to pull requests" permission to the
 #      "<Project> Build Service" identity (Project Settings > Repositories > Security).
@@ -58,7 +60,7 @@ steps:
   # --- Step 2: install required packages (cached across runs) ----------------
   - task: Cache@2
     inputs:
-      key: 'pip | "$(Agent.OS)" | requirements.txt'
+      key: 'pip | "$(Agent.OS)" | ci/requirements.txt'
       restoreKeys: |
         pip | "$(Agent.OS)"
       path: '$(PIP_CACHE_DIR)'
@@ -67,14 +69,14 @@ steps:
   - script: |
       set -e
       python -m pip install --upgrade pip
-      pip install --cache-dir $(PIP_CACHE_DIR) -r scripts/requirements.txt
+      pip install --cache-dir $(PIP_CACHE_DIR) -r ci/requirements.txt
       pip list
     displayName: '2a. Install required Python packages'
 
   # --- Step 3: run the review (only after 1 & 2 succeed) ----------------------
   - script: |
       set -e
-      python scripts/claude_pr_review.py
+      python ci/clauedereview.py
     displayName: '3. Run Claude code review'
     env:
       ANTHROPIC_API_KEY: $(ANTHROPIC_API_KEY)
