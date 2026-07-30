@@ -82,7 +82,8 @@ stages:
                         --resource-group $(webAppResourceGroup) \
                         --container-name $(siteContainerName) \
                         --image $(acrLoginServer)/$(imageRepository):$(imageTag) \
-                        --target-port 8080
+                        --target-port 8080 \
+                        --is-main true
 
                       az webapp restart \
                         --name $(webAppName) \
