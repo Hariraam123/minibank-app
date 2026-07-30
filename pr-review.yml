@@ -1,0 +1,27 @@
+trigger: none  # disable push triggers — this pipeline only runs on PRs
+
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: 'ubuntu-latest'   # switch to name: 'Default' if using a self-hosted agent
+
+jobs:
+  - job: ClaudeCodeReview
+    displayName: 'Claude AI Code Review'
+    steps:
+      - checkout: self
+        fetchDepth: 0          # required — full history so git diff works
+
+      - task: ClaudeAICodeReview@3
+        displayName: 'Run Claude Review'
+        inputs:
+          claudeServiceConnection: 'Azure-devops-key'
+          claudeModel: 'claude-sonnet-4-20250514'
+          reviewScope: 'changedFiles'
+          postPrComments: true
+          failOnIssues: false     # set true later if you want it to block merges
+        env:
+          SYSTEM_ACCESSTOKEN: $(System.AccessToken)
