@@ -58,7 +58,7 @@ steps:
   # --- Step 2: install required packages (cached across runs) ----------------
   - task: Cache@2
     inputs:
-      key: 'pip | "$(Agent.OS)" | ./requirements.txt'
+      key: 'pip | "$(Agent.OS)" | requirements.txt'
       restoreKeys: |
         pip | "$(Agent.OS)"
       path: '$(PIP_CACHE_DIR)'
