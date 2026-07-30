@@ -77,7 +77,7 @@ steps:
   - script: |
       ls -R
       set -e
-      python ci/clauedereview.py
+      python ci/claudereview.py
     displayName: '3. Run Claude code review'
     env:
       ANTHROPIC_API_KEY: $(ANTHROPIC_API_KEY)
