@@ -1,0 +1,91 @@
+# azure-pipelines.yml
+#
+# PR validation pipeline: on every PR into the target branches, checks out
+# the PR diff, sends it to Claude for a detailed code review, and posts the
+# review as a comment thread on the pull request. Optionally fails the build
+# if Claude flags blocking issues, so it can be used as a required PR check.
+#
+# SETUP (see README.md for full details):
+#   1. Create this as a YAML pipeline in Azure DevOps pointing at this file.
+#   2. Add a pipeline variable group or secret variable named ANTHROPIC_API_KEY.
+#   3. Grant "Contribute to pull requests" permission to the
+#      "<Project> Build Service" identity (Project Settings > Repositories > Security).
+#   4. (Optional) Add this pipeline as a Build Validation branch policy on the
+#      target branch(es) so it's required before merge.
+
+trigger: none  # this pipeline is PR-only; CI builds are handled elsewhere
+
+pr:
+  branches:
+    include:
+      - main
+      - develop
+      # add other target branches here, or use '*' to allow all
+  drafts: false  # set to true if you also want reviews on draft PRs
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  # Model to use for review. Swap to a larger model for higher-stakes repos.
+  - name: CLAUDE_MODEL
+    value: 'claude-sonnet-5'
+  # Max characters of diff sent to Claude before truncation (keeps cost/latency sane).
+  - name: MAX_DIFF_CHARS
+    value: '120000'
+  # If 'true', the pipeline fails when Claude reports blocking issues.
+  # Set to 'false' if you want the review to be advisory-only.
+  - name: FAIL_ON_BLOCKING_ISSUES
+    value: 'true'
+  - name: PIP_CACHE_DIR
+    value: $(Pipeline.Workspace)/.pipcache
+
+steps:
+  - checkout: self
+    persistCredentials: true   # needed so git/REST calls can auth as the build service
+    fetchDepth: 0              # full history so we can diff against the target branch
+
+  # --- Step 1: install Python -------------------------------------------------
+  - task: UsePythonVersion@0
+    inputs:
+      versionSpec: '3.11'
+      addToPath: true
+    displayName: '1. Install Python 3.11'
+
+  - script: python --version
+    displayName: '1a. Verify Python install'
+
+  # --- Step 2: install required packages (cached across runs) ----------------
+  - task: Cache@2
+    inputs:
+      key: 'pip | "$(Agent.OS)" | scripts/requirements.txt'
+      restoreKeys: |
+        pip | "$(Agent.OS)"
+      path: '$(PIP_CACHE_DIR)'
+    displayName: '2. Cache pip packages'
+
+  - script: |
+      set -e
+      python -m pip install --upgrade pip
+      pip install --cache-dir $(PIP_CACHE_DIR) -r scripts/requirements.txt
+      pip list
+    displayName: '2a. Install required Python packages'
+
+  # --- Step 3: run the review (only after 1 & 2 succeed) ----------------------
+  - script: |
+      set -e
+      python scripts/claude_pr_review.py
+    displayName: '3. Run Claude code review'
+    env:
+      ANTHROPIC_API_KEY: $(ANTHROPIC_API_KEY)
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      CLAUDE_MODEL: $(CLAUDE_MODEL)
+      MAX_DIFF_CHARS: $(MAX_DIFF_CHARS)
+      FAIL_ON_BLOCKING_ISSUES: $(FAIL_ON_BLOCKING_ISSUES)
+      # Azure DevOps predefined variables consumed by the script:
+      ORG_URI: $(System.CollectionUri)
+      PROJECT: $(System.TeamProject)
+      REPO_ID: $(Build.Repository.ID)
+      PR_ID: $(System.PullRequest.PullRequestId)
+      SOURCE_BRANCH: $(System.PullRequest.SourceBranch)
+      TARGET_BRANCH: $(System.PullRequest.TargetBranch)
