@@ -32,7 +32,7 @@ service:
   # target instead of a raw IP that would change if the LoadBalancer service
   # is ever recreated. Becomes <label>.<region>.cloudapp.azure.com.
   annotations:
-    service.beta.kubernetes.io/azure-dns-label-name: minibank-api-cus02-dev
+    service.beta.kubernetes.io/azure-dns-label-name: minibank-api-cus02-dev-v2
 
 resources:
   requests:
@@ -57,6 +57,11 @@ ingress:
   host: ""
   annotations: {}
   tls: false
+
+tolerations:
+  - key: "CriticalAddonsOnly"
+    operator: "Exists"
+    effect: "NoSchedule"
 
 podAnnotations: {}
 
