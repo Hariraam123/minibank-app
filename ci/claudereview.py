@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-claude_pr_review.py
+ci/clauedereview.py
 
-Runs inside an Azure DevOps PR-validation pipeline. It:
+Runs inside an Azure DevOps PR-validation pipeline (ci/pr-review.yml). It:
   1. Computes the diff between the PR's target branch and source branch.
   2. Sends that diff to Claude (Anthropic API) with a detailed code-review prompt.
   3. Posts Claude's review as a comment thread on the pull request.
   4. Optionally fails the build if Claude flags blocking issues.
 
-All configuration comes from environment variables set by azure-pipelines.yml.
+All configuration comes from environment variables set by ci/pr-review.yml.
 """
 
 import json
