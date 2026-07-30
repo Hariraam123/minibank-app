@@ -75,7 +75,7 @@ steps:
 
   # --- Step 3: run the review (only after 1 & 2 succeed) ----------------------
   - script: |
-      ls
+      ls -R
       set -e
       python ci/clauedereview.py
     displayName: '3. Run Claude code review'
