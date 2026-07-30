@@ -39,7 +39,7 @@ func (h *Handlers) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/dashboard/recent-activity", h.GetRecentActivity)
 }
 
-func (h *Handlers) HealthCheck(w http.ResponseWriter, r *http.Request {
+func (h *Handlers) HealthCheck(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, map[string]string{"status": "ok"})
 }
 
