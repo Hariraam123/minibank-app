@@ -1,0 +1,195 @@
+# PR Review pipeline – Azure SRE Agent Code Review
+# Triggers the Azure SRE Agent to review code changes on every pull request.
+# The agent reads the PR diff, analyses the changes for bugs, security issues,
+# and code-quality problems, then posts its findings as PR comments.
+#
+# --- One-time setup required in Azure DevOps before this pipeline can run ---
+#
+# 1. Create this pipeline in Azure DevOps (Pipelines > New pipeline > this file)
+#    and name it exactly "minibank-pr-review".
+#
+# 2. Configure Build Validation on the target branch so the pipeline runs
+#    automatically on every pull request:
+#      • Go to Project Settings → Repositories → select "minibank"
+#      • Select the "main" branch → Branch Policies
+#      • Under "Build Validation", click "+ Add build policy"
+#      • Select the "minibank-pr-review" pipeline
+#      • Trigger: Automatic
+#      • Policy requirement: Optional (recommended) or Required
+#      • Build expiration: 12 hours (or your preference)
+#
+#    NOTE: Azure Repos Git does NOT use YAML `pr:` triggers for pipelines.
+#    Build Validation branch policies are the correct mechanism.
+#
+# 3. Service connection: reuse the existing "sc-dev-petcare-cus-01" connection
+#    (Azure Resource Manager, workload identity federation). The service
+#    principal must be able to:
+#      • Read the SRE Agent ARM resource (to discover the data-plane endpoint)
+#      • Acquire a token for the https://azuresre.dev audience
+#    If access is denied, grant the service principal the "SRE Agent User"
+#    role on the agent resource (see step 4).
+#
+# 4. RBAC – grant the pipeline identity access to the SRE Agent:
+#      az role assignment create \
+#        --assignee <service-principal-object-id> \
+#        --role "SRE Agent User" \
+#        --scope "/subscriptions/6774b0b8-2e05-44c6-b43a-96ac07cd03ec/resourceGroups/rg-ai-cus-02/providers/Microsoft.App/agents/azsreagent"
+#
+# 5. Variable group "dev-minibank-backend" must contain:
+#      serviceConnection  – name of the ARM service connection (already used
+#                           by the build/release pipelines)
+
+trigger: none          # no CI trigger – this pipeline is PR-only
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - group: dev-minibank-backend
+  - name: sreAgentSubscriptionId
+    value: "6774b0b8-2e05-44c6-b43a-96ac07cd03ec"
+  - name: sreAgentResourceGroup
+    value: "rg-ai-cus-02"
+  - name: sreAgentName
+    value: "azsreagent"
+  - name: armApiVersion
+    value: "2025-05-01-preview"
+
+jobs:
+  - job: SREAgentReview
+    displayName: "SRE Agent – Code Review"
+    steps:
+      - checkout: self
+
+      - task: AzureCLI@2
+        displayName: Trigger SRE Agent code review
+        inputs:
+          azureSubscription: $(serviceConnection)
+          scriptType: bash
+          scriptLocation: inlineScript
+          inlineScript: |
+            set -euo pipefail
+
+            # ── PR metadata (populated by Azure DevOps for build-validation runs) ──
+            PR_ID="$(System.PullRequest.PullRequestId)"
+            REPO_NAME="$(Build.Repository.Name)"
+            PROJECT="$(System.TeamProject)"
+            ORG_URL="$(System.CollectionUri)"
+            SOURCE_BRANCH="$(System.PullRequest.SourceBranch)"
+            TARGET_BRANCH="$(System.PullRequest.TargetBranch)"
+
+            echo "╔══════════════════════════════════════════════════╗"
+            echo "║  SRE Agent – PR Code Review                     ║"
+            echo "╠══════════════════════════════════════════════════╣"
+            echo "║  PR        : #${PR_ID}"
+            echo "║  Repository: ${REPO_NAME}"
+            echo "║  Source     : ${SOURCE_BRANCH}"
+            echo "║  Target     : ${TARGET_BRANCH}"
+            echo "╚══════════════════════════════════════════════════╝"
+
+            PR_URL="${ORG_URL}${PROJECT}/_git/${REPO_NAME}/pullrequest/${PR_ID}"
+
+            # ── 1. Discover the SRE Agent data-plane endpoint ────────────────────
+            AGENT_ARM_ID="/subscriptions/$(sreAgentSubscriptionId)/resourceGroups/$(sreAgentResourceGroup)/providers/Microsoft.App/agents/$(sreAgentName)"
+
+            AGENT_ENDPOINT=$(az rest --method GET \
+              --url "https://management.azure.com${AGENT_ARM_ID}?api-version=$(armApiVersion)" \
+              --query 'properties.agentEndpoint' -o tsv)
+
+            if [ -z "${AGENT_ENDPOINT}" ]; then
+              echo "##vso[task.logissue type=warning]Could not resolve SRE Agent endpoint."
+              echo "##vso[task.complete result=SucceededWithIssues;]Review skipped – agent endpoint unavailable"
+              exit 0
+            fi
+            echo "Agent endpoint: ${AGENT_ENDPOINT}"
+
+            # ── 2. Acquire a data-plane token ────────────────────────────────────
+            TOKEN=$(az account get-access-token \
+              --resource https://azuresre.dev \
+              --query accessToken -o tsv)
+
+            # ── 3. Create a review thread ────────────────────────────────────────
+            THREAD_RESPONSE=$(curl -s -w "\n%{http_code}" -X POST \
+              -H "Authorization: Bearer ${TOKEN}" \
+              -H "Content-Type: application/json" \
+              "${AGENT_ENDPOINT}/api/v1/threads" \
+              -d "{
+                \"name\": \"PR Review: ${REPO_NAME} #${PR_ID}\"
+              }")
+
+            HTTP_CODE=$(echo "${THREAD_RESPONSE}" | tail -1)
+            THREAD_BODY=$(echo "${THREAD_RESPONSE}" | sed '$d')
+
+            if [[ "${HTTP_CODE}" -lt 200 || "${HTTP_CODE}" -ge 300 ]]; then
+              echo "##vso[task.logissue type=warning]Failed to create SRE Agent thread (HTTP ${HTTP_CODE}): ${THREAD_BODY}"
+              echo "##vso[task.complete result=SucceededWithIssues;]Review skipped – thread creation failed"
+              exit 0
+            fi
+
+            THREAD_ID=$(echo "${THREAD_BODY}" | jq -r '.id // .name // empty')
+            if [ -z "${THREAD_ID}" ]; then
+              echo "##vso[task.logissue type=warning]Thread created but no ID returned: ${THREAD_BODY}"
+              echo "##vso[task.complete result=SucceededWithIssues;]Review skipped – missing thread ID"
+              exit 0
+            fi
+            echo "Thread created: ${THREAD_ID}"
+
+            # ── 4. Send the review request ───────────────────────────────────────
+            REVIEW_PROMPT=$(cat <<'EOF'
+            Review pull request #__PR_ID__ in the Azure DevOps repository '__REPO_NAME__' (project: '__PROJECT__', organization: '__ORG_URL__').
+
+            PR URL: __PR_URL__
+            Source branch: __SOURCE_BRANCH__
+            Target branch: __TARGET_BRANCH__
+
+            Instructions:
+            1. Retrieve the pull request changes using your Azure DevOps tools.
+            2. Perform a thorough code review covering:
+               - Bugs and logic errors
+               - Security vulnerabilities (OWASP Top 10, injection, auth issues)
+               - Performance concerns
+               - Code quality and maintainability
+               - Adherence to project conventions
+            3. Post your review findings as comments directly on the pull request.
+               Use inline thread comments on specific files/lines where possible.
+            4. If no issues are found, post a single approving comment.
+            EOF
+            )
+
+            # Substitute placeholders
+            REVIEW_PROMPT="${REVIEW_PROMPT//__PR_ID__/${PR_ID}}"
+            REVIEW_PROMPT="${REVIEW_PROMPT//__REPO_NAME__/${REPO_NAME}}"
+            REVIEW_PROMPT="${REVIEW_PROMPT//__PROJECT__/${PROJECT}}"
+            REVIEW_PROMPT="${REVIEW_PROMPT//__ORG_URL__/${ORG_URL}}"
+            REVIEW_PROMPT="${REVIEW_PROMPT//__PR_URL__/${PR_URL}}"
+            REVIEW_PROMPT="${REVIEW_PROMPT//__SOURCE_BRANCH__/${SOURCE_BRANCH}}"
+            REVIEW_PROMPT="${REVIEW_PROMPT//__TARGET_BRANCH__/${TARGET_BRANCH}}"
+
+            MSG_RESPONSE=$(curl -s -w "\n%{http_code}" -X POST \
+              -H "Authorization: Bearer ${TOKEN}" \
+              -H "Content-Type: application/json" \
+              "${AGENT_ENDPOINT}/api/v1/threads/${THREAD_ID}/messages" \
+              -d "{\"content\": $(echo "${REVIEW_PROMPT}" | jq -Rs .)}")
+
+            MSG_HTTP=$(echo "${MSG_RESPONSE}" | tail -1)
+            MSG_BODY=$(echo "${MSG_RESPONSE}" | sed '$d')
+
+            if [[ "${MSG_HTTP}" -lt 200 || "${MSG_HTTP}" -ge 300 ]]; then
+              echo "##vso[task.logissue type=warning]Failed to send review request (HTTP ${MSG_HTTP}): ${MSG_BODY}"
+              echo "##vso[task.complete result=SucceededWithIssues;]Review skipped – message send failed"
+              exit 0
+            fi
+
+            # ── 5. Output summary ────────────────────────────────────────────────
+            THREAD_URL="https://sre.azure.com/agents/subscriptions/$(sreAgentSubscriptionId)/resourceGroups/$(sreAgentResourceGroup)/providers/Microsoft.App/agents/$(sreAgentName)/views/thread/${THREAD_ID}"
+
+            echo ""
+            echo "✅ SRE Agent code review triggered successfully."
+            echo "   PR:     ${PR_URL}"
+            echo "   Thread: ${THREAD_URL}"
+            echo ""
+            echo "The SRE Agent will review the PR changes and post comments"
+            echo "directly on the pull request."
+
+            echo "##vso[task.setvariable variable=sreAgentThreadId]${THREAD_ID}"
+            echo "##vso[task.setvariable variable=sreAgentThreadUrl]${THREAD_URL}"
