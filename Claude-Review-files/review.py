@@ -98,6 +98,8 @@ def review_with_claude(diff: str) -> str:
 
          Do not report SQL Injection when SQL is built using values already validated against a hardcoded allowlist.
 
+         Find the exact file and line number where the changes were made that are not upto coding standards and bestpractices.
+
          --------------------------------------------------------
 
          Review ONLY the files changed in this Pull Request.
