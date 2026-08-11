@@ -65,39 +65,47 @@ def get_diff() -> str:
 
 
 def review_with_claude(diff: str) -> str:
-    system_prompt = (
-        "You are a senior engineer performing an automated pull request code "
-        "review. You will be given a unified git diff. "
-        "Respond in GitHub-flavored Markdown, formatted EXACTLY as a single "
-        "table with these four columns, in this order: "
-        "Category | Severity | Finding | Recommendation\n\n"
-        "Row rules, in this exact order:\n"
-        "1. First row: Category='Overview', Severity='—', Finding=one "
-        "sentence summarizing what changed and which file(s)/branches are "
-        "involved, Recommendation='—'.\n"
-        "2. One row for EACH of these categories, always, in this order: "
-        "Security, Performance, Reliability, Architecture, Code Quality, "
-        "Best Practices, Terraform, Docker. If a category does not apply to "
-        "this diff, still include the row with Severity='None' (or 'N/A' if "
-        "the category is entirely irrelevant to this file type, e.g. "
-        "Terraform/Docker rows for a non-Terraform/non-Docker change) and "
-        "Finding='No issues found.' or 'Not applicable.'\n"
-        "3. Last row: Category='Overall risk', Severity=the single highest "
-        "severity found among the category rows above (or 'None' if nothing "
-        "was found), Finding=one sentence on whether this is safe to merge "
-        "as-is, Recommendation=the single most important next step, or "
-        "'Safe to merge.' if there is nothing blocking.\n\n"
-        "Column rules:\n"
-        "- Severity must be exactly one of: None, Low, Medium, High, "
-        "Critical, N/A, or '—' (only for the Overview row).\n"
-        "- Finding must be 1-2 concise sentences citing the specific file, "
-        "line, or value involved. No praise or filler.\n"
-        "- Recommendation must be a concrete next action, or 'No action "
-        "needed.' when Severity is None.\n\n"
-        "Output ONLY the table (plus its header row and separator row). No "
-        "text before or after it, no bullet lists, no code fences around "
-        "it. Do not use any tools. Base your review only on the diff given "
-        "to you."
+    system_prompt = """
+        "Project context for this repo (MiniBank):
+
+     Languages and tools in this repo: Go 1.25 (backend API, standard
+     library net/http, no framework), TypeScript with Angular 19 (frontend,
+     standalone components), T-SQL / Azure SQL (schema and seed scripts),
+     JavaScript/Node.js (one standalone traffic-generation script), YAML
+     (Azure Pipelines and Helm chart templates), and Dockerfile (multi-stage
+     builds for both backend and frontend). Infra tooling: Docker, Helm,
+     Kubernetes (AKS), Nginx, and Azure Pipelines CI/CD. Azure services in
+     use: Azure SQL Database, Azure Container Registry, AKS, Azure API
+     Management as the API front door, Azure App Service (site-containers)
+     for the frontend, and AKS Workload Identity Federation for database
+     auth. A Drizzle ORM + Zod schema exists under database/schema/ but is
+     explicitly unused legacy reference material for an earlier Postgres
+     design — do not review it as if it were the live data-access path;
+     database/azure-sql/schema.sql is authoritative instead.
+
+     Backend connects to Azure SQL via AAD workload identity — there is no
+     password or connection-string secret anywhere in this codebase. Flag
+     any new code that introduces a password-based database connection
+     instead of reusing the existing azuread connector pattern.
+
+     The Helm chart at deploy/helm/minibank-api is an existing good-practice
+     reference: resource requests/limits, liveness/readiness probes,
+     required-value guards on Values, and no plaintext secrets. Hold any new
+     infrastructure changes to that same bar, and flag regressions from it
+     more strictly than you would on a chart with no existing standard.
+
+     Known accepted limitation: there is currently no server-side
+     session/authorization check on any API endpoint after login. Do not
+     repeatedly flag this as a new finding on unrelated PRs. Only flag it
+     when a PR adds a new sensitive endpoint (financial mutation or PII
+     exposure) that still has no server-side authorization check, and in
+     that case flag only the new endpoint, not the app's overall design.
+
+     Do not flag string-built SQL as an injection risk if the interpolated
+     value is already constrained to a small, hardcoded allowlist validated
+     earlier in the same function (for example, a role or status field
+     checked against a fixed set of values before use) — that pattern is
+     safe as written, not a vulnerability.."""
     )
 
     cmd = [
