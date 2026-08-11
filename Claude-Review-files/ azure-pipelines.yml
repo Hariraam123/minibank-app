@@ -1,0 +1,87 @@
+trigger: none
+
+pr:
+  branches:
+    include:
+      - main
+    #   - feature  
+
+pool:
+  name: 'Claude-Agent'  
+  demands:
+    - Agent.OS -equals Linux           # adjust/remove if your agent is Windows/macOS
+
+variables:
+- group: ClaudeSecrets
+
+
+jobs:
+- job: ClaudeCodeReview
+  displayName: Review by CLAUDE AI AGENT
+
+  steps:
+  - checkout: self
+    fetchDepth: 0
+    persistCredentials: true
+
+  - script: |
+      python3.11 --version
+      python3.11 -m pip --version
+    displayName: Verify Python 3.11 is available
+
+  - script: |
+      python3.11 -m pip install --upgrade pip
+      python3.11 -m pip install requests
+    displayName: Install Dependencies
+
+  - script: |
+      if ! command -v claude >/dev/null 2>&1; then
+        echo "##vso[task.logissue type=error]Claude Code CLI not found on this agent."
+        echo "Install it once on this self-hosted agent with:"
+        echo "  npm install -g @anthropic-ai/claude-code"
+        echo "Then run 'claude setup-token' once to generate CLAUDE_CODE_OAUTH_TOKEN."
+        exit 1
+      fi
+      echo "Found Claude Code CLI: $(claude --version)"
+    displayName: Verify Claude Code CLI is installed
+
+  - script: |
+      python3.11 Claude-Review-files/review.py
+    displayName: Run Claude Review
+    env:
+      CLAUDE_CODE_OAUTH_TOKEN: $(CLAUDE_CODE_OAUTH_TOKEN)
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      # ANTHROPIC_API_KEY intentionally not set — review.py also strips it
+      # defensively before invoking the CLI, since its presence would
+      # silently override the subscription token.
+
+# -----------------------------------------------------------------------
+# One-time setup for this self-hosted agent (do this on the agent machine,
+# not in the pipeline):
+#
+#   1. Install Python 3.11:
+#        sudo add-apt-repository -y ppa:deadsnakes/ppa
+#        sudo apt-get update
+#        sudo apt-get install -y python3.11 python3.11-venv python3-pip
+#
+#   2. Install Node.js 18+, then: npm install -g @anthropic-ai/claude-code
+#
+#   3. Run `claude setup-token` on any machine with a browser, logged into
+#      the Claude Pro/Max/Team/Enterprise account you want billed. Copy
+#      the printed token into the ClaudeSecrets variable group as
+#      CLAUDE_CODE_OAUTH_TOKEN (marked secret). You only see this token
+#      once — save it immediately.
+#
+#   4. On the agent, as the same OS user that runs the agent service
+#      (check with `whoami` and compare to the Agent.Listener process
+#      owner — do NOT run this as root if the agent service runs as a
+#      different user):
+#        export CLAUDE_CODE_OAUTH_TOKEN="<token>"
+#        claude -p "Say hello" --allowedTools ""
+#      Complete any first-run onboarding prompts (theme picker, trust
+#      dialog) interactively now, so a real pipeline run never hits them
+#      unattended and hangs until CLAUDE_TIMEOUT_SECONDS.
+#
+#   5. Sanity check billing: `claude /status` should show the Auth token
+#      as CLAUDE_CODE_OAUTH_TOKEN, not an API key.
+# -----------------------------------------------------------------------
