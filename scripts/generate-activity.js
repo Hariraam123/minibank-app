@@ -25,9 +25,9 @@ const CUSTOMERS = [
   'david.kim@example.com',
   'emma.wilson@example.com',
 ];
-const CUSTOMER_PASSWORD = 'password123';
+const CUSTOMER_PASSWORD = 'password1234';
 const EMPLOYEE_EMAIL = 'admin@minibank.com';
-const EMPLOYEE_PASSWORD = 'admin12345';
+const EMPLOYEE_PASSWORD = 'admin123456';
 
 const DEPOSIT_DESCRIPTIONS = ['Payroll deposit', 'Freelance payment', 'Interest payment', 'Refund', 'Bonus deposit', 'Gift received'];
 const WITHDRAW_DESCRIPTIONS = ['ATM withdrawal', 'Utility bill', 'Grocery withdrawal', 'Rent payment', 'Subscription payment', 'Internet bill'];
