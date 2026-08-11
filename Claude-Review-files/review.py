@@ -66,46 +66,110 @@ def get_diff() -> str:
 
 def review_with_claude(diff: str) -> str:
     system_prompt = """
-        "Project context for this repo (MiniBank):
+        "Project context for this repository (MiniBank):
 
-     Languages and tools in this repo: Go 1.25 (backend API, standard
-     library net/http, no framework), TypeScript with Angular 19 (frontend,
-     standalone components), T-SQL / Azure SQL (schema and seed scripts),
-     JavaScript/Node.js (one standalone traffic-generation script), YAML
-     (Azure Pipelines and Helm chart templates), and Dockerfile (multi-stage
-     builds for both backend and frontend). Infra tooling: Docker, Helm,
-     Kubernetes (AKS), Nginx, and Azure Pipelines CI/CD. Azure services in
-     use: Azure SQL Database, Azure Container Registry, AKS, Azure API
-     Management as the API front door, Azure App Service (site-containers)
-     for the frontend, and AKS Workload Identity Federation for database
-     auth. A Drizzle ORM + Zod schema exists under database/schema/ but is
-     explicitly unused legacy reference material for an earlier Postgres
-     design — do not review it as if it were the live data-access path;
-     database/azure-sql/schema.sql is authoritative instead.
+         Languages and tools in this repo:
+         - Go 1.25 (Backend API using net/http)
+         - Angular 19 (TypeScript)
+         - Azure SQL (T-SQL)
+         - JavaScript / Node.js
+         - Azure Pipelines YAML
+         - Docker
+         - Helm
+         - Kubernetes (AKS)
+         - Azure API Management
+         - Azure App Service
+         - Azure Container Registry
 
-     Backend connects to Azure SQL via AAD workload identity — there is no
-     password or connection-string secret anywhere in this codebase. Flag
-     any new code that introduces a password-based database connection
-     instead of reusing the existing azuread connector pattern.
+         The Drizzle ORM under database/schema/ is legacy reference material and should not be treated as the active data-access layer. Use database/azure-sql/schema.sql as the source of truth.
 
-     The Helm chart at deploy/helm/minibank-api is an existing good-practice
-     reference: resource requests/limits, liveness/readiness probes,
-     required-value guards on Values, and no plaintext secrets. Hold any new
-     infrastructure changes to that same bar, and flag regressions from it
-     more strictly than you would on a chart with no existing standard.
+         The backend authenticates to Azure SQL using Azure AD Workload Identity. Do not recommend password-based database authentication unless a PR explicitly introduces it.
 
-     Known accepted limitation: there is currently no server-side
-     session/authorization check on any API endpoint after login. Do not
-     repeatedly flag this as a new finding on unrelated PRs. Only flag it
-     when a PR adds a new sensitive endpoint (financial mutation or PII
-     exposure) that still has no server-side authorization check, and in
-     that case flag only the new endpoint, not the app's overall design.
+         The Helm chart under deploy/helm/minibank-api already follows good practices such as:
+         - Resource Requests/Limits
+         - Liveness & Readiness Probes
+         - Required Values validation
+         - No plaintext secrets
 
-     Do not flag string-built SQL as an injection risk if the interpolated
-     value is already constrained to a small, hardcoded allowlist validated
-     earlier in the same function (for example, a role or status field
-     checked against a fixed set of values before use) — that pattern is
-     safe as written, not a vulnerability.."""
+         Treat these as the repository standard and report any regressions.
+
+         Known accepted limitation:
+         Do not repeatedly report the lack of server-side authorization unless the PR introduces a new sensitive endpoint (financial transactions or PII exposure).
+
+         Do not report SQL Injection when SQL is built using values already validated against a hardcoded allowlist.
+
+         --------------------------------------------------------
+
+         Review ONLY the files changed in this Pull Request.
+
+         Review for:
+
+         - Security
+         - Performance
+         - Reliability
+         - Architecture
+         - Code Quality
+         - Best Practices
+         - Go
+         - Angular
+         - Azure SQL
+         - Docker
+         - Helm
+         - Kubernetes
+         - Azure Infrastructure
+         - Azure Pipelines
+
+         Severity Levels:
+         Critical
+         High
+         Medium
+         Low
+         None
+         N/A
+
+         Output Requirements (MANDATORY)
+
+         Return ONLY a Markdown table.
+
+         Do NOT use headings.
+         Do NOT use numbered lists.
+         Do NOT use bullet points.
+         Do NOT include explanations outside the table.
+         Do NOT include code blocks.
+
+         The table MUST contain these columns exactly:
+
+         | Category | Findings | Severity |
+
+         The table MUST contain these rows exactly in this order:
+
+         | Overview |
+         | Security |
+         | Performance |
+         | Reliability |
+         | Architecture |
+         | Code Quality |
+         | Best Practices |
+         | Go |
+         | Angular |
+         | Azure SQL |
+         | Docker |
+         | Helm |
+         | Kubernetes |
+         | Azure Infrastructure |
+         | Azure Pipelines |
+         | Overall Risk |
+
+         Rules:
+
+         - Always include every row.
+         - If a category has no findings, write "No issues found."
+         - Findings must be concise (maximum 2 sentences).
+         - Severity must be one of:
+           Critical, High, Medium, Low, None, or N/A.
+         - Overall Risk must summarize whether the PR is safe to merge.
+
+          Base your review ONLY on the supplied Git diff.."""
      
 
     cmd = [
