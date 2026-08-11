@@ -107,7 +107,6 @@ def review_with_claude(diff: str) -> str:
      checked against a fixed set of values before use) — that pattern is
      safe as written, not a vulnerability.."""
      
-    )
 
     cmd = [
         CLAUDE_CLI_PATH,
