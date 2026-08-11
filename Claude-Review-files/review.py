@@ -72,7 +72,8 @@ def review_with_claude(diff: str) -> str:
          - Go 1.25 (Backend API using net/http)
          - Angular 19 (TypeScript)
          - Azure SQL (T-SQL)
-         - JavaScript / Node.js
+         - JavaScript 
+         - Node.js
          - Azure Pipelines YAML
          - Docker
          - Helm
