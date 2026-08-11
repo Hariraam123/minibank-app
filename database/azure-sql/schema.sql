@@ -14,7 +14,7 @@ BEGIN
         address    NVARCHAR(500)  NOT NULL,
         created_at DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME(),
         CONSTRAINT UQ_users_email UNIQUE (email)
-    );
+    )
 END;
 GO
 

@@ -1,0 +1,53 @@
+trigger: none
+
+pr:
+  branches:
+    include:
+      - main
+      - feature  
+
+pool:
+  name: 'Claude-Agent'  
+  demands:
+    - Agent.OS -equals Linux           # adjust/remove if your agent is Windows/macOS
+
+variables:
+- group: ClaudeSecrets
+
+
+jobs:
+- job: ClaudeCodeReview
+  displayName: Review by CLAUDE AI AGENT
+
+  steps:
+  - checkout: self
+    fetchDepth: 0
+    persistCredentials: true
+
+  - script: |
+      python3.11 --version
+      python3.11 -m pip --version
+    displayName: Verify Python 3.11 is available
+
+  - script: |
+      python3.11 -m pip install --upgrade pip
+      python3.11 -m pip install requests
+    displayName: Install Dependencies
+
+  - script: |
+      if ! command -v claude >/dev/null 2>&1; then
+        echo "##vso[task.logissue type=error]Claude Code CLI not found on this agent."
+        echo "Install it once on this self-hosted agent with:"
+        echo "  npm install -g @anthropic-ai/claude-code"
+        echo "Then run 'claude setup-token' once to generate CLAUDE_CODE_OAUTH_TOKEN."
+        exit 1
+      fi
+      echo "Found Claude Code CLI: $(claude --version)"
+    displayName: Verify Claude Code CLI is installed
+
+  - script: |
+      python3.11 Claude-Review-files/review.py
+    displayName: Run Claude Review
+    env:
+      CLAUDE_CODE_OAUTH_TOKEN: $(CLAUDE_CODE_OAUTH_TOKEN)
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
