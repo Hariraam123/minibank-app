@@ -106,6 +106,7 @@ def review_with_claude(diff: str) -> str:
      earlier in the same function (for example, a role or status field
      checked against a fixed set of values before use) — that pattern is
      safe as written, not a vulnerability.."""
+     
     )
 
     cmd = [
